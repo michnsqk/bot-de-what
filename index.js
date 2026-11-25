@@ -27,6 +27,7 @@ const pausa = require('./pausa')
 const estado = require('./estado')
 const modoGrupo = require('./modo-grupo')
 const tono = require('./tono')
+const conocidos = require('./conocidos')
 
 const logger = pino({ level: 'silent' })
 
@@ -180,6 +181,16 @@ async function iniciar() {
         continue
       }
 
+      // Ronda 8b — "este número ya me mandó mensaje": el bot recuerda
+      // cada número que le escribió (conocidos.js). Se lee ANTES de
+      // marcar este mensaje: si ya lo conozco, jamás le vuelvo a soltar
+      // el menú, la bienvenida ni el resumen. Se marca igual aunque el
+      // mensaje no tenga texto o el bot esté en pausa: ya escribió.
+      // Quien escribe es msg.key.participant en grupos (su número).
+      const remitente = msg.key.participant || msg.key.remoteJid
+      const yaLoConozco = conocidos.yaConocido(remitente)
+      conocidos.marcarConocido(remitente)
+
       if (!texto) continue
 
       // Fase 3 — el bot aprende el grupo: ahí mandará los avisos.
@@ -198,10 +209,9 @@ async function iniciar() {
 
       // Fase 2 — Asistencia. Se revisa ANTES que las preguntas frecuentes:
       // "voy al entreno" es confirmar asistencia, no preguntar el horario.
-      // Quien escribe es msg.key.participant en grupos (su número).
       // Ronda 8: las confirmaciones usan las variantes en tono del coach
       // (tono.js), así nunca se repite el mismo texto dos veces seguidas.
-      const remitente = msg.key.participant || msg.key.remoteJid
+      // Ronda 8b: el remitente ya se calculó arriba (para conocidos.js).
       const nombre = msg.pushName || remitente.split('@')[0]
       const limpio = normalizar(texto)
       const intencion = asistencia.detectarIntencion(limpio)
@@ -257,7 +267,10 @@ async function iniciar() {
       // vez de esa persona y solo saluda ("hola", "buenas"...), se le
       // muestra la bienvenida (que pide nombre y edad) en vez del menú.
       // Antes el "hola" caía en el menú y la bienvenida nunca salía.
-      if (!respuesta && !canal.esGrupo(chatId) && saludo.debeSaludar(chatId, remitente, config) && saludo.esSaludo(texto)) {
+      // Ronda 8b: si este número ya escribió antes, nada de bienvenida:
+      // ya lo conozco, solo un saludo corto (lo atiende el bloque de
+      // contexto de más abajo).
+      if (!respuesta && !canal.esGrupo(chatId) && !yaLoConozco && saludo.debeSaludar(chatId, remitente, config) && saludo.esSaludo(texto)) {
         respuesta = saludo.BIENVENIDA
         saludo.marcarSaludado(remitente)
         saludo.marcarEsperandoDatos(remitente)
@@ -278,9 +291,12 @@ async function iniciar() {
       // corto, en tono del coach, que rota. Esa era la queja de Mich:
       // aunque ya contestaron, el bot parecía mandar siempre el mismo
       // mensaje inicial.
+      // Ronda 8b: también cuenta si el número ya escribió antes por
+      // cualquier cosa (voy, pregunta, sticker): conocidos.js lo sabe
+      // aunque nunca haya saludado.
       if (!respuesta && saludo.esSaludo(texto)) {
         const ya = canal.esGrupo(chatId) ? saludo.yaSaludadoGrupo(remitente) : saludo.yaSaludado(remitente)
-        if (ya) respuesta = tono.rotar('saludo', {}, chatId)
+        if (ya || yaLoConozco) respuesta = tono.rotar('saludo', {}, chatId)
       }
 
       // Ronda 8 — "Gracias" solo: acuse corto en tono del coach, que
@@ -291,6 +307,11 @@ async function iniciar() {
 
       // Fase 1 — Preguntas frecuentes (solo si no era asistencia ni próximo).
       if (!respuesta) respuesta = buscarRespuesta(texto)
+      // Ronda 8b: si este número ya escribió antes y el bot iba a
+      // soltarle el menú completo ("hola", "bot", "info", "menu"...),
+      // mejor un saludo corto que rota: "este número ya me mandó
+      // mensaje, no es necesario mandar de nuevo todo" (Mich).
+      if (respuesta) respuesta = conocidos.enLugarDeMenu(respuesta, yaLoConozco, chatId)
       // Ronda 6b — En el grupo, si preguntan por entrar al equipo se les
       // da la info y se les invita a pasar al privado con nombre y edad.
       // Solo la primera vez por persona. Ronda 8: en modo solo-grupo no
@@ -311,13 +332,15 @@ async function iniciar() {
           saludo.marcarSaludado(remitente)
           saludo.quitarEsperandoDatos(remitente)
         } else if (!datos && saludo.esperandoDatos(remitente)) {
-          respuesta = 'Para decirte su categoría necesito el nombre y la edad del jugador. Por ejemplo: Juan, 12 años.'
+          respuesta = 'Para decirte su categoría me falta el nombre y la edad del jugador. Por ejemplo: Juan, 12 años.'
         }
       }
       // Ronda 5/6 — Bienvenida: en privado, si es la primera vez de esa
       // persona y el bot no entendió el mensaje, le pide el nombre y la
       // edad del jugador en vez de callar. En grupos nunca saluda.
-      if (!respuesta && saludo.debeSaludar(chatId, remitente, config)) {
+      // Ronda 8b: si este número ya escribió antes, nada de bienvenida:
+      // ya lo conozco. Si no hay respuesta, se queda callado.
+      if (!respuesta && !yaLoConozco && saludo.debeSaludar(chatId, remitente, config)) {
         respuesta = saludo.BIENVENIDA
         saludo.marcarSaludado(remitente)
         saludo.marcarEsperandoDatos(remitente)

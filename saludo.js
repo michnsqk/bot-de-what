@@ -21,7 +21,7 @@ const ARCHIVO = process.env.SALUDADOS_ARCHIVO || path.join(__dirname, 'data', 's
 // datos" hasta que responda con nombre y edad (ver categorias.js).
 const BIENVENIDA = 'Hola, buenas tardes, espero se encuentren bien.\n'
   + '\n'
-  + 'Soy el bot de Hechiceros Coacalco. Para decirte la categoría del jugador, pásame su nombre y edad.'
+  + 'Soy el bot de Hechiceros Coacalco. Con gusto te digo la categoría del jugador, solo pásame su nombre y edad.'
 
 // Qué se le contesta en el grupo a quien saluda por primera vez: el
 // saludo completo con nombre y edad va en privado (en un grupo de 30 no

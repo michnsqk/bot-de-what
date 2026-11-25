@@ -43,25 +43,25 @@ async function manejarComando(texto, sock, chatId, opciones = {}) {
   const cmd = texto.trim().toLowerCase().replace(/^!\s+/, '!').split(/\s+/)[0]
 
   if (cmd === '!pausa') {
-    if (pausa.estaEnPausa(opciones.archivoPausa)) return 'El bot ya estaba en pausa.'
+    if (pausa.estaEnPausa(opciones.archivoPausa)) return 'Tranquilo, coach, el bot ya estaba en pausa.'
     pausa.ponerPausa(true, opciones.archivoPausa)
     return 'Perfecto, bot en pausa. Ya no respondo preguntas ni asistencia. Los avisos programados siguen saliendo. Escribe "!activa" para volver.'
   }
 
   if (cmd === '!activa') {
-    if (!pausa.estaEnPausa(opciones.archivoPausa)) return 'El bot ya estaba activo.'
+    if (!pausa.estaEnPausa(opciones.archivoPausa)) return 'Tranquilo, coach, el bot ya estaba activo.'
     pausa.ponerPausa(false, opciones.archivoPausa)
     return 'Perfecto, bot activo de nuevo. Ya respondo preguntas y asistencia.'
   }
 
   if (cmd === '!apagar') {
-    if (estado.estaApagado(opciones.archivoEstado)) return 'El bot ya estaba apagado.'
+    if (estado.estaApagado(opciones.archivoEstado)) return 'Tranquilo, coach, el bot ya estaba apagado.'
     estado.ponerApagado(true, opciones.archivoEstado)
-    return 'Bot apagado. Ya no respondo nada: ni preguntas, ni asistencia, ni avisos programados ni recordatorios de partido. Escribe "!encender" para volver.'
+    return 'Listo, coach, bot apagado. Ya no respondo nada: ni preguntas, ni asistencia, ni avisos programados ni recordatorios de partido. Escribe "!encender" cuando quieras que vuelva.'
   }
 
   if (cmd === '!encender') {
-    if (!estado.estaApagado(opciones.archivoEstado) && !pausa.estaEnPausa(opciones.archivoPausa)) return 'El bot ya estaba activo.'
+    if (!estado.estaApagado(opciones.archivoEstado) && !pausa.estaEnPausa(opciones.archivoPausa)) return 'Tranquilo, coach, el bot ya estaba activo.'
     estado.ponerApagado(false, opciones.archivoEstado)
     pausa.ponerPausa(false, opciones.archivoPausa)
     return 'Perfecto, bot encendido. Ya respondo todo de nuevo.'
@@ -91,7 +91,7 @@ async function manejarComando(texto, sock, chatId, opciones = {}) {
 
   if (cmd === '!grupo') {
     // El grupo donde el coach manda esto pasa a ser EL grupo del bot.
-    if (!canal.esGrupo(chatId)) return 'Mándame !grupo dentro del grupo del equipo, no en privado: ahí es donde el bot tiene que trabajar.'
+    if (!canal.esGrupo(chatId)) return 'Coach, mándame !grupo dentro del grupo del equipo, no en privado: ahí es donde el bot tiene que trabajar.'
     if (config.grupoId) return 'El grupo está fijado en config.js; !grupo no lo cambia. Pídele a Mich que lo cambie ahí.'
     grupoElegido.guardar(chatId, opciones.archivoGrupoElegido)
     let nombre = chatId

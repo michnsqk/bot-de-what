@@ -267,7 +267,7 @@ function mensajeRecordatorioPartido(juego, aviso, total, nombres = [], chatId, a
   const cuando = mismoDia ? 'Hoy jugamos' : 'Mañana jugamos'
   const falta = aviso.tipo === '12h' ? '' : aviso.tipo === '2h' ? ' — faltan 2 horas' : ' — faltan 30 minutos'
   const saludo = tono.rotar('saludo', {}, chatId || 'general', archivoVariantes)
-  return `${saludo}\n\n${cuando}${falta}\n\nEl juego es ${etiquetaFecha(fecha)} a las ${horaTxt}${rivalTxt}.\n\n${avisos.textoConfirmados(total, nombres)}\n\nConfirma con "voy". Escribe "lista" para ver quiénes van.`
+  return `${saludo}\n\n${cuando}${falta}\n\nEl juego es ${etiquetaFecha(fecha)} a las ${horaTxt}${rivalTxt}.\n\n${avisos.textoConfirmados(total, nombres)}\n\nSi van, confírmenme con "voy". "lista" para ver quiénes van.`
 }
 
 // Lo que el bot le contesta al coach cuando entendió el anuncio, para
@@ -283,7 +283,7 @@ function mensajeConfirmacion(juego) {
     const dia = new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', weekday: 'long' }).format(new Date(Date.UTC(pe.y, pe.m - 1, pe.d)))
     return `• ${TEXTO_AVISO[a.tipo]}: ${dia} ${formatearHora(pe.hora, pe.minuto)}`
   })
-  return `Perfecto, coach. Juego el ${etiquetaFecha(fecha)} a las ${horaTxt}${rivalTxt}.\n\nLes avisaré:\n${lineas.join('\n')}`
+  return `Perfecto, coach. Ya quedó el juego el ${etiquetaFecha(fecha)} a las ${horaTxt}${rivalTxt}.\n\nLes avisaré:\n${lineas.join('\n')}`
 }
 
 // Para las respuestas de asistencia: si hay un partido anunciado para

@@ -1,6 +1,9 @@
 // Datos del equipo — EDITA AQUÍ cuando el coach cambie algo.
 // El bot responde solo con lo que está en este archivo: si algo no está
 // aquí, no lo inventa, dice que le pregunten al coach.
+// Ronda 8b (25/11): las respuestas llevan una entrada cálida ("Claro,
+// con gusto") para que no suenen a volcado de datos; los datos son los
+// mismos de siempre.
 // También viven aquí extraerTexto y normalizar: extraerTexto saca el texto
 // de un mensaje, venga como venga (texto, respuesta a otro mensaje, o pie
 // de foto/video); normalizar lo deja listo para comparar.
@@ -36,9 +39,9 @@ function normalizar(texto) {
   return limpio
 }
 
-const HORARIO = 'Entrenamientos: lunes a viernes, 3:30 a 5:30 pm.\nJuegos: los domingos.'
+const HORARIO = 'Claro, con gusto:\nEntrenamientos: lunes a viernes, 3:30 a 5:30 pm.\nJuegos: los domingos.'
 
-const COSTOS = 'Mensualidad: $500\nSemana: $150\nPor clase: $70'
+const COSTOS = 'Claro, con gusto:\nMensualidad: $500\nSemana: $150\nPor clase: $70'
 
 // Categorías por edad — Ronda 6 (16/11, datos del coach Stephen Mercado).
 // Rangos dados por el coach. "Chupón" es la categoría de 4 a 7 años
@@ -69,7 +72,7 @@ const LISTA_CATEGORIAS = '*Categorías por edad:*\n'
   + '• Sub-22: 22 años\n'
   + '• Categoría Libre: 23 años en adelante'
 
-const INSCRIPCION = 'La inscripción es de $100 anuales y el primer entrenamiento es de cortesía, gratis.\n' + COSTOS
+const INSCRIPCION = 'Claro, la inscripción es de $100 anuales y el primer entrenamiento es de cortesía, gratis.\n' + COSTOS
 
 // ¿En qué categoría cae esta edad? Devuelve { nombre, rango } o null si
 // es menor de 4 años (el equipo recibe desde los 4).
@@ -130,13 +133,13 @@ function esGracias(texto) {
   return GRACIAS.includes(limpio)
 }
 const reglas = [
-  { claves: ['donde', 'ubicacion', 'hubicacion', 'lugar', 'cancha', 'direccion'], respuesta: 'La ubicación es Berriozabal Manzana 001, Los Héroes Coacalco, 55712 San Francisco Coacalco, Méx.' },
-  { claves: ['llevar', 'llevo'], respuesta: 'Hidratación, ropa deportiva y balón de basketball.' },
+  { claves: ['donde', 'ubicacion', 'hubicacion', 'lugar', 'cancha', 'direccion'], respuesta: 'Claro, entrenamos en Berriozabal Manzana 001, Los Héroes Coacalco, 55712 San Francisco Coacalco, Méx.' },
+  { claves: ['llevar', 'llevo'], respuesta: 'Claro. Hidratación, ropa deportiva y balón de basketball.' },
   { claves: ['categoria', 'chupon', 'benjamin', 'infantil', 'u-13', 'u-15', 'u-17', 'u-19', 'u13', 'u15', 'u17', 'u19', 'sub-21', 'sub-22', 'sub 21', 'sub 22', 'libre'], respuesta: LISTA_CATEGORIAS },
   { claves: ['horario', 'orario', 'entrenamiento', 'entrenan', 'cuando'], respuesta: HORARIO },
   { claves: ['costo', 'precio', 'cuanto', 'mensualidad', 'semana', 'clase', 'pagar', 'pago', 'cuesta'], respuesta: COSTOS },
-  { claves: ['juego', 'partido', 'domingo'], respuesta: 'Los juegos son los domingos. Entrenamientos de lunes a viernes, 3:30 a 5:30 pm.' },
-  { claves: ['coach', 'entrenador', 'profe'], respuesta: 'El coach es Stephen Mercado. Si necesitas algo, escríbele directo en el grupo y te contesta.' },
+  { claves: ['juego', 'partido', 'domingo'], respuesta: 'Claro, los juegos son los domingos. Entrenamientos de lunes a viernes, 3:30 a 5:30 pm.' },
+  { claves: ['coach', 'entrenador', 'profe'], respuesta: 'El coach es Stephen Mercado, escríbele directo en el grupo y con gusto te contesta.' },
   { claves: ['inscrib', 'entrar al equipo', 'quiero entrar', 'me quiero unir', 'quiero unirme', 'como entro'], respuesta: INSCRIPCION },
   { claves: ['menu', 'ayuda', 'info', 'hola', 'bot'], respuesta: MENU },
 ]

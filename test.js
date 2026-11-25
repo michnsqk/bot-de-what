@@ -5,13 +5,14 @@
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
-const { reglas, extraerTexto, normalizar, esGracias, categoriaParaEdad, LISTA_CATEGORIAS, INSCRIPCION } = require('./respuestas')
+const { reglas, extraerTexto, normalizar, esGracias, categoriaParaEdad, LISTA_CATEGORIAS, INSCRIPCION, MENU, HORARIO, COSTOS } = require('./respuestas')
 const A = require('./asistencia')
 const V = require('./avisos')
 const P = require('./pausa')
 const E = require('./estado')
 const MG = require('./modo-grupo')
 const T = require('./tono')
+const CN = require('./conocidos')
 const C = require('./coach')
 const K = require('./canal')
 const S = require('./saludo')
@@ -714,10 +715,66 @@ async function main() {
   check(PJ.cargar(tmpPJ8a).avisos[0].enviado === true, 'recordatorio partido apagado: queda marcado como enviado')
 
   // 11h. Tono del coach en los textos que ve el usuario: sin emojis.
-  const { MENU, HORARIO, COSTOS } = require('./respuestas')
   const textosUsuario = [MENU, HORARIO, COSTOS, LISTA_CATEGORIAS, INSCRIPCION, S.BIENVENIDA, S.FUNNEL_GRUPO, CE.mensajeCategoria('Juan', 6)]
   check(textosUsuario.every((t) => !/[🏀🤖]/.test(t)), 'tono: menú, bienvenida, funnel, categoría y datos sin emojis')
   check(!/estimado socio/i.test(textosUsuario.join(' ')), 'tono: ningún texto dice "Estimado socio"')
+
+  // 12. Ronda 8b: humano y amigable, no directo; número que ya escribió.
+  // 12a. Conocidos: se marca cualquier mensaje y queda guardado.
+  const tmpC12 = path.join(tmpDir, 'conocidos-12.json')
+  const num12 = '5215511111111@s.whatsapp.net'
+  check(CN.yaConocido(num12, tmpC12) === false, 'conocido: al inicio no')
+  check(CN.yaConocido('', tmpC12) === false, 'conocido: sin número no')
+  check(CN.marcarConocido(num12, tmpC12) === true, 'conocido: marcar la primera vez')
+  check(CN.marcarConocido(num12, tmpC12) === false, 'conocido: marcar dos veces no duplica')
+  check(CN.yaConocido(num12, tmpC12) === true, 'conocido: después de marcar sí')
+  check(CN.yaConocido('5215522222222@s.whatsapp.net', tmpC12) === false, 'conocido: otro número sigue sin conocer')
+  check(JSON.parse(fs.readFileSync(tmpC12, 'utf8')).includes(num12), 'conocido: el número queda guardado en el archivo')
+  check(!fs.existsSync(`${tmpC12}.tmp`), 'conocido: escritura atómica, sin temporal')
+
+  // 12b. enLugarDeMenu: el menú completo jamás va a un conocido.
+  const tmpV12b = path.join(tmpDir, 'variantes-12b.json')
+  const sal12 = CN.enLugarDeMenu(MENU, true, '111@g.us', tmpV12b)
+  check(!sal12.includes('Pregúntame por') && (sal12.includes('Buenas tardes') || sal12.includes('Hola')), 'saludo repetido: saludo corto, sin menú')
+  check(CN.enLugarDeMenu(MENU, false, '111@g.us', tmpV12b) === MENU, 'menú nuevo: a un número nuevo sí se le muestra')
+  check(CN.enLugarDeMenu(COSTOS, true, '111@g.us', tmpV12b) === COSTOS, 'pregunta conocida: solo esa respuesta, sin menú ni saludo')
+  check(CN.enLugarDeMenu(null, true, '111@g.us', tmpV12b) === null, 'menú: sin respuesta no inventa saludo')
+
+  // 12c. Número repetido que dice "voy" de nuevo: acuse cálido, no menú.
+  const tmpA12 = path.join(tmpDir, 'asistencia-12.json')
+  A.confirmar(num12, 'Mich', ahora, tmpA12)
+  const rep12 = A.confirmar(num12, 'Mich', ahora, tmpA12)
+  check(rep12.estado === 'ya', 'voy repetido: asistencia dice ya')
+  const tmpV12 = path.join(tmpDir, 'variantes-12.json')
+  const acks12 = [0, 1, 2].map(() => T.rotar('voyYa', { nombre: 'Mich', evento: 'entreno del martes, 10 de noviembre (3:30 a 5:30 pm)' }, '111@g.us', tmpV12))
+  check(acks12.every((a) => !a.includes('Pregúntame por')), 'voy repetido: ningún acuse trae el menú')
+  check(acks12.every((a) => a.toLowerCase().includes('ya te tenía anotado') || a.includes('Ya estabas en la lista')), 'voy repetido: todos dicen que ya estaba anotado')
+  check(acks12[0].includes('Perfecto') && acks12[0].includes('nos vemos'), 'voy repetido: el primero es cálido ("Perfecto... nos vemos ahí")')
+  check(new Set(acks12).size === 3, 'voy repetido: las 3 variantes son distintas')
+
+  // 12d. Número repetido que saluda: saludo corto, sin menú.
+  const saludos12 = [0, 1, 2].map(() => T.rotar('saludo', {}, '111@g.us', tmpV12))
+  check(saludos12.every((s) => !s.includes('Pregúntame por')), 'saludo repetido: ningún saludo trae el menú')
+  check(saludos12.every((s) => !s.includes('\n\n') && s.length < 80), 'saludo repetido: todos cortos, un solo bloque')
+  check(saludos12.every((s) => s.includes('Buenas tardes') || s.includes('Hola')), 'saludo repetido: todos saludan')
+  check(new Set(saludos12).size === 3, 'saludo repetido: las 3 variantes son distintas')
+
+  // 12e. Nada suena a sistema: las variantes son cálidas y los textos
+  // de FAQ, bienvenida y categoría no tienen frases robóticas.
+  const CALIDO = /nos vemos|no te preocupes|no pasa nada|gracias por avisar|qué bueno|Tranquilo|ahí nos vemos|ahí te veo|¿Qué tal|¿cómo están|espero se encuentren bien|Si vas|Si te animas|¿Vas\?|Avísame|Si van|¿Van\?|Me avisan|Claro|con gusto/
+  const ROBOT = /estimado socio|Error:|no reconocido|Se ha registrado|Opción no válida|Por favor escriba|Debe confirmar|Comando no/
+  let calidoOk = true
+  for (const tipo of ['voyNuevo', 'voyYa', 'noVoy', 'noEstaba', 'listaVacia', 'gracias', 'saludo', 'avisoEntreno', 'avisoJuego']) {
+    for (let i = 0; i < 3; i++) {
+      const txt = T.rotar(tipo, pDummy, 'prueba-calido', tmpV12)
+      if (!CALIDO.test(txt) || ROBOT.test(txt)) calidoOk = false
+    }
+  }
+  check(calidoOk, 'tono 8b: las variantes suenan cálidas, sin frases de sistema')
+  const textos8b = [MENU, HORARIO, COSTOS, LISTA_CATEGORIAS, INSCRIPCION, S.BIENVENIDA, S.FUNNEL_GRUPO, CE.mensajeCategoria('Juan', 6), A.mensajeProximo(ahora, tmpA12)]
+  check(textos8b.every((t) => !ROBOT.test(t) && !/[🏀🤖]/.test(t)), 'textos 8b: sin frases de sistema ni emojis en FAQ, bienvenida y categoría')
+  check(HORARIO.includes('Claro') && COSTOS.includes('Claro') && INSCRIPCION.includes('Claro'), 'FAQ 8b: horario, costos e inscripción con entrada cálida')
+  check(HORARIO.includes('Entrenamientos') && COSTOS.includes('Mensualidad') && COSTOS.includes('Por clase'), 'FAQ 8b: la entrada cálida no quita los datos')
 
   fs.rmSync(tmpDir, { recursive: true, force: true })
   console.log(fails === 0 ? `TODAS LAS PRUEBAS PASAN (${total}/${total})` : `${fails} FALLOS de ${total}`)

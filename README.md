@@ -131,6 +131,21 @@ le confirma corto ("Perfecto, ya estabas anotado"). Y un "hola" de
 alguien que ya saludó antes recibe solo un saludo corto, no el menú
 completo.
 
+## Tono humano, no directo (Ronda 8b, 25 nov 2026)
+
+El bot debe parecer una persona por WhatsApp: amigable, con contexto,
+no un sistema que acusa seco. Por eso los acuses llevan contexto
+("Perfecto, ya te tenía anotado, nos vemos ahí") y las respuestas de
+preguntas empiezan con "Claro, con gusto". Sigue corto (1-2 renglones),
+con el vocabulario del coach y cero emojis.
+
+Y recuerda a cada número que ya le escribió (`data/conocidos.json`,
+tampoco se sube al repo): a un número conocido JAMÁS le vuelve a
+mandar el menú completo, la bienvenida ni el resumen. Solo responde
+breve y con contexto: si ya dijo "voy", un acuse cálido; si pregunta
+algo, solo esa respuesta; si saluda, un saludo corto. Vale en el grupo
+y en privado cuando se reactive.
+
 ## Comandos del coach (desde su propio teléfono)
 
 El coach escribe en el grupo desde el número del equipo. Esos mensajes
