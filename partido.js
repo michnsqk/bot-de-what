@@ -14,6 +14,8 @@ const path = require('path')
 const { normalizar } = require('./respuestas')
 const avisos = require('./avisos')
 const asistencia = require('./asistencia')
+const tono = require('./tono')
+const estado = require('./estado')
 
 const ARCHIVO = process.env.PARTIDO_ARCHIVO || path.join(__dirname, 'data', 'partido.json')
 const ZONA_MEXICO = 'America/Mexico_City'
@@ -251,7 +253,10 @@ function anunciar(texto, ahora = new Date(), archivo = ARCHIVO) {
 
 const TEXTO_AVISO = { '12h': '12 h antes', '2h': '2 h antes', '30m': '30 min antes' }
 
-function mensajeRecordatorioPartido(juego, aviso, total, nombres = []) {
+// Ronda 8: el saludo del recordatorio rota (tono del coach) para que
+// no sea siempre el mismo texto. chatId es el grupo: cada grupo rota
+// por su cuenta. archivoVariantes es opcional (solo para las pruebas).
+function mensajeRecordatorioPartido(juego, aviso, total, nombres = [], chatId, archivoVariantes) {
   const fecha = new Date(juego.fechaISO)
   const p = partesMexico(fecha)
   const horaTxt = formatearHora(p.hora, p.minuto)
@@ -261,7 +266,8 @@ function mensajeRecordatorioPartido(juego, aviso, total, nombres = []) {
   const mismoDia = pe.y === p.y && pe.m === p.m && pe.d === p.d
   const cuando = mismoDia ? 'Hoy jugamos' : 'Mañana jugamos'
   const falta = aviso.tipo === '12h' ? '' : aviso.tipo === '2h' ? ' — faltan 2 horas' : ' — faltan 30 minutos'
-  return `🏀 *${cuando}${falta}*\n\nEl juego es ${etiquetaFecha(fecha)} a las ${horaTxt}${rivalTxt}.\n\n${avisos.textoConfirmados(total, nombres)}\n\nConfirma con "voy". Escribe "lista" para ver quiénes van.`
+  const saludo = tono.rotar('saludo', {}, chatId || 'general', archivoVariantes)
+  return `${saludo}\n\n${cuando}${falta}\n\nEl juego es ${etiquetaFecha(fecha)} a las ${horaTxt}${rivalTxt}.\n\n${avisos.textoConfirmados(total, nombres)}\n\nConfirma con "voy". Escribe "lista" para ver quiénes van.`
 }
 
 // Lo que el bot le contesta al coach cuando entendió el anuncio, para
@@ -277,7 +283,7 @@ function mensajeConfirmacion(juego) {
     const dia = new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', weekday: 'long' }).format(new Date(Date.UTC(pe.y, pe.m - 1, pe.d)))
     return `• ${TEXTO_AVISO[a.tipo]}: ${dia} ${formatearHora(pe.hora, pe.minuto)}`
   })
-  return `Entendido, coach. Juego el ${etiquetaFecha(fecha)} a las ${horaTxt}${rivalTxt}.\n\nLes avisaré:\n${lineas.join('\n')}`
+  return `Perfecto, coach. Juego el ${etiquetaFecha(fecha)} a las ${horaTxt}${rivalTxt}.\n\nLes avisaré:\n${lineas.join('\n')}`
 }
 
 // Para las respuestas de asistencia: si hay un partido anunciado para
@@ -330,8 +336,12 @@ function programarRecordatorios(sock, grupoId, opciones = {}) {
     if (demora < 0) demora = 0
     timers.push(setTimeout(async () => {
       try {
-        const { total, nombres } = asistencia.lista(fechaJuego, archivoAsistencia)
-        await sock.sendMessage(grupoId, { text: mensajeRecordatorioPartido(juego, aviso, total, nombres) })
+        // Ronda 8: si el bot está apagado (!apagar), el recordatorio no
+        // sale. Se marca como enviado igual: el momento ya pasó.
+        if (!estado.estaApagado(opciones.archivoEstado)) {
+          const { total, nombres } = asistencia.lista(fechaJuego, archivoAsistencia)
+          await sock.sendMessage(grupoId, { text: mensajeRecordatorioPartido(juego, aviso, total, nombres, grupoId, opciones.archivoVariantes) })
+        }
       } catch (err) {
         console.error('No se pudo mandar el recordatorio del partido:', err.message)
       }

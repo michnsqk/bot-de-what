@@ -1,11 +1,12 @@
 # Bot de WhatsApp — Equipo de básquetbol
 
 Bot con Baileys v7 (librería no oficial, por QR). Responde en el grupo del
-equipo y en privado a quien le escriba al número, a preguntas de horarios
-y costos. No contesta cuando no sabe la respuesta, para no spamear. En
-privado, la primera vez que alguien escribe algo que el bot no entiende,
-le muestra el menú en vez de callar. Los
-avisos programados solo salen en el grupo, nunca en privado.
+equipo a preguntas de horarios y costos, y atiende la asistencia. No
+contesta cuando no sabe la respuesta, para no spamear. Por el momento
+solo contesta en el grupo (Ronda 8, 25 nov 2026): en privado no
+responde. Los avisos programados solo salen en el grupo, nunca en
+privado. Habla como el coach Stephen Mercado: corto y al grano, con
+"Perfecto" y "Excelente", sin emojis.
 
 ## Qué responde
 
@@ -87,15 +88,16 @@ se escanea el QR con el teléfono del equipo).
 - **El número ya tiene que estar en el grupo.** Si el número del equipo
   no está en el grupo del equipo, Stephen Mercado lo agrega (él es admin). El bot
   no puede meterse solo a un grupo.
-- **El bot responde en el grupo y en privado.** Cualquiera que le escriba
-  al número recibe respuestas, en el grupo del equipo o en su chat privado
-  (decisión de Mich, 15 nov 2026). Los avisos programados, eso sí, solo
-  salen en el grupo: un privado nunca recibe avisos.
+- **El bot responde en el grupo y (por ahora) solo en el grupo (Ronda 8,
+  25 nov 2026).** El flag vive en `data/modo-grupo.json`: para reactivar
+  lo privado no hay que tocar código, solo ese archivo. El código de
+  bienvenida y categorías en privado queda intacto.
 - **El bot solo sirve a UN grupo (Ronda 7, 20 nov 2026).** El coach manda
   `!grupo` dentro del grupo bueno y el bot lo guarda como el único: en
-  los demás grupos no contesta ni manda avisos. En el grupo bueno solo
-  atiende avisos y asistencia (voy / no voy / lista): nada de
-  categorías ni informes, eso va en privado.
+  los demás grupos no contesta ni manda avisos. En el grupo bueno
+  atiende avisos, asistencia (voy / no voy / lista) y preguntas
+  (precios, horarios, ubicación, partidos): nada de categorías ni
+  flujo de nombre y edad, eso va en privado.
 - **Lo que el coach escriba desde su teléfono es solo suyo.** El bot ignora
   sus mensajes salvo los comandos con `!` y los anuncios de partido
   (ver abajo). El bot nunca le escribe a nadie por su cuenta: solo
@@ -111,6 +113,24 @@ entre las 10 pm y las 8 am, sale a las 8 am siguientes. Si el coach
 anuncia otro partido, el nuevo reemplaza al anterior. Los recordatorios
 sobreviven a reinicios del bot.
 
+## Tono del coach y variedad (Ronda 8, 25 nov 2026)
+
+El coach llenó la plantilla `plantilla-tono-coach-v2`: saluda "Hola,
+buenas tardes, espero se encuentren bien", acusa con "Perfecto" y
+"Excelente", mensajes cortos y al grano (1-2 renglones), cero emojis,
+jamás tono formal. El bot habla así en todos sus mensajes.
+
+Para no sonar robótico, cada mensaje recurrente tiene 3 variantes
+(`tono.js`) y el bot rota entre ellas: el mismo chat nunca recibe el
+texto idéntico dos veces seguidas. La última variante usada por chat
+se guarda en `data/variantes.json` (tampoco se sube al repo).
+
+Además, el bot tiene memoria de contexto: si alguien ya contestó
+("voy") y vuelve a escribir, no le suelta el menú inicial otra vez:
+le confirma corto ("Perfecto, ya estabas anotado"). Y un "hola" de
+alguien que ya saludó antes recibe solo un saludo corto, no el menú
+completo.
+
 ## Comandos del coach (desde su propio teléfono)
 
 El coach escribe en el grupo desde el número del equipo. Esos mensajes
@@ -121,8 +141,13 @@ se mete.
 - **!pausa** — El bot deja de responder preguntas y asistencia. Los
   avisos programados siguen saliendo.
 - **!activa** — Vuelve a responder.
+- **!apagar** — Apaga TODO: ni respuestas, ni avisos programados ni
+  recordatorios de partido.
+- **!encender** — Vuelve a encender todo (quita pausa y apagado).
+- **!estado** — Dice si el bot está activo, en pausa o apagado, y cuál
+  es el próximo evento.
 - **!info** — Estado actual: horario, costos, próximo evento con
-  confirmados y si está en pausa o activo.
+  confirmados y si está en pausa, apagado o activo.
 - **!recordatorio** — Manda ahora mismo el recordatorio del próximo
   evento, en ese grupo.
 - **!grupo** — Este grupo pasa a ser EL grupo del bot: solo ahí contesta
@@ -131,11 +156,11 @@ se mete.
 - **!grupos** — Lista los grupos que el bot conoce y cuál es el elegido.
 
 **Si el bot no responde:** revisa en este orden: 1) ¿la compu o el
-servidor donde corre sigue prendido? 2) ¿el coach puso !pausa?
-(!info lo dice; !activa lo quita) 3) ¿la sesión sigue viva? Si
-WhatsApp cerró la sesión, borra `data/auth/` y vuelve a escanear el
-QR. 4) ¿el bot está en el grupo? Si lo sacaron del grupo, hay que
-volver a agregarlo.
+servidor donde corre sigue prendido? 2) ¿el coach puso !pausa o
+!apagar? (!estado lo dice; !encender lo quita) 3) ¿la sesión sigue
+viva? Si WhatsApp cerró la sesión, borra `data/auth/` y vuelve a
+escanear el QR. 4) ¿el bot está en el grupo? Si lo sacaron del grupo,
+hay que volver a agregarlo.
 
 ## Cómo correrlo
 
@@ -158,16 +183,17 @@ bien antes de dejarlo en el grupo real de 30 personas. También pruébalo
 en privado: escríbele al número "horario" desde tu teléfono y debe
 responder igual.
 
-Para probar la lógica sin conectar WhatsApp: `npm test` (151 casos:
-respuestas, asistencia, avisos, pausa, comandos del coach, canal grupal y
-privado, saludo de bienvenida, y reconexión).
+Para probar la lógica sin conectar WhatsApp: `npm test` (320 casos:
+respuestas, asistencia, avisos, pausa, apagado, solo-grupo, tono y
+rotación, comandos del coach, canal grupal y privado, saludo de
+bienvenida, y reconexión).
 
 ## Cosas honestas que debes saber
 
 - **La conexión en vivo NO está verificada desde aquí.** Mi entorno
   bloquea el WebSocket de WhatsApp, así que en mi prueba el bot no pudo
   llegar a mostrar el QR. El código carga bien y la lógica está probada
-  (151 casos con `npm test`), pero la primera conexión real la haces tú en tu
+  (320 casos con `npm test`), pero la primera conexión real la haces tú en tu
   compu escaneando el QR. Si al arrancar no sale el QR, revisa tu internet
   y que Node.js sea 20 o más.
 - **Si apagas la compu, el bot se apaga.** Para que esté 24/7 necesitas

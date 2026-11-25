@@ -1,7 +1,8 @@
 // Bot de WhatsApp para el equipo de básquetbol.
-// Librería: Baileys v7 (no oficial, por QR). Responde en el grupo y en
-// privado a quien le escriba al número (Ronda 4, decisión de Mich 15/11).
-// Los avisos programados solo salen en grupos, nunca en privado.
+// Librería: Baileys v7 (no oficial, por QR). Ronda 8 (25/11): por el
+// momento solo contesta en el grupo del equipo (ver modo-grupo.js); en
+// privado no responde. Los avisos programados solo salen en grupos,
+// nunca en privado.
 
 const qrcode = require('qrcode-terminal')
 const fs = require('fs')
@@ -13,7 +14,7 @@ const {
   fetchLatestBaileysVersion,
   useMultiFileAuthState,
 } = require('@whiskeysockets/baileys')
-const { reglas, extraerTexto, normalizar, INSCRIPCION } = require('./respuestas')
+const { reglas, extraerTexto, normalizar, esGracias, INSCRIPCION } = require('./respuestas')
 const config = require('./config')
 const canal = require('./canal')
 const grupoElegido = require('./grupoelegido')
@@ -23,7 +24,9 @@ const categorias = require('./categorias')
 const asistencia = require('./asistencia')
 const avisos = require('./avisos')
 const pausa = require('./pausa')
-const coach = require('./coach')
+const estado = require('./estado')
+const modoGrupo = require('./modo-grupo')
+const tono = require('./tono')
 
 const logger = pino({ level: 'silent' })
 
@@ -97,8 +100,8 @@ async function iniciar() {
 
     if (connection === 'open') {
       console.log('Bot conectado como:', sock.user?.id)
-      console.log('Listo. Responde en ' + (config.soloGrupos ? 'grupos' : 'grupos y en privado') + '. Equipo:', config.nombreEquipo)
-      console.log('Pausa:', pausa.estaEnPausa() ? 'sí (usa !activa para volver)' : 'no')
+      console.log('Listo. Responde en ' + (modoGrupo.soloGrupo() ? 'solo el grupo (modo solo-grupo, Ronda 8)' : 'grupos y en privado') + '. Equipo:', config.nombreEquipo)
+      console.log('Modo:', estado.modo(), '(!apagar lo apaga todo, !pausa solo las respuestas)')
       const { evento } = asistencia.lista()
       console.log('Próximo evento:', evento.nombre, evento.hora ? `(${evento.hora})` : '')
       avisos.programarAvisos(sock, config)
@@ -113,11 +116,10 @@ async function iniciar() {
     if (type !== 'notify') return
 
     for (const msg of messages) {
-      // Grupos y privados (Ronda 4): el equipo se comunica por grupo,
-      // pero cualquiera que le escriba al número también recibe
-      // respuestas en su chat privado. Los grupos terminan en @g.us;
-      // los chats privados, no. La decisión vive en config.soloGrupos
-      // (ver canal.js).
+      // Ronda 8: por el momento el bot solo contesta en el grupo (ver
+      // modo-grupo.js). Los grupos terminan en @g.us; los chats
+      // privados, no. El código de privado queda intacto, solo con el
+      // gate más abajo.
       // Ronda 7: en grupos el bot solo sirve al grupo elegido (con
       // !grupo o en config); a los demás grupos los ignora.
       const chatId = msg.key?.remoteJid || ''
@@ -129,8 +131,8 @@ async function iniciar() {
       // son comandos del coach. Se atienden en cualquier chat, incluso
       // en un grupo que el bot ignora: así el coach puede mover el
       // grupo elegido con !grupo desde donde esté. Los comandos se
-      // atienden aunque el bot esté en pausa (si no, no habría cómo
-      // volver con !activa).
+      // atienden aunque el bot esté en pausa o apagado (si no, no habría
+      // cómo volver con !activa o !encender).
       if (msg.key.fromMe && texto && texto.trim().startsWith('!')) {
         try {
           const respuestaCoach = await coach.manejarComando(texto, sock, chatId)
@@ -146,18 +148,31 @@ async function iniciar() {
 
       if (!canal.respondeEn(chatId, config, elegidoId)) continue
 
+      // Ronda 8 — modo solo-grupo: por el momento el bot solo contesta
+      // en el grupo. Los privados de usuarios no reciben respuesta (el
+      // flag vive en data/modo-grupo.json; para reactivar lo privado
+      // no hay que tocar código). El código de bienvenida y categorías
+      // en privado queda intacto, solo con este gate. Los comandos del
+      // coach ya se atendieron arriba.
+      if (!canal.esGrupo(chatId) && modoGrupo.soloGrupo()) continue
+
       // Mensaje normal del coach en el grupo elegido: ¿avisó un partido?
       // Si lo entendí, guardo el partido, armo sus recordatorios y le
       // confirmo lo que registré. Sus demás mensajes no se contestan.
+      // Ronda 8: si el bot está apagado, el partido se registra igual
+      // (los recordatorios saldrán cuando se encienda), pero no se le
+      // confirma nada: apagado es apagado.
       if (msg.key.fromMe) {
         if (canal.esGrupo(chatId) && texto) {
           const juego = partido.anunciar(texto, new Date())
           if (juego) {
             partido.programarRecordatorios(sock, chatId)
-            try {
-              await sock.sendMessage(chatId, { text: partido.mensajeConfirmacion(juego) }, { quoted: msg })
-            } catch (err) {
-              console.error('No se pudo confirmar el partido:', err.message)
+            if (!estado.estaApagado()) {
+              try {
+                await sock.sendMessage(chatId, { text: partido.mensajeConfirmacion(juego) }, { quoted: msg })
+              } catch (err) {
+                console.error('No se pudo confirmar el partido:', err.message)
+              }
             }
             console.log('Partido anunciado:', juego.fechaISO, juego.rival || '')
           }
@@ -177,11 +192,15 @@ async function iniciar() {
 
       // Pausa del coach (!pausa): no responde preguntas ni asistencia.
       // Los avisos programados siguen saliendo: son anuncios del coach.
-      if (pausa.estaEnPausa()) continue
+      // Apagado (!apagar): no responde nada. Los comandos del coach ya
+      // se atendieron arriba, así que siempre hay cómo volver.
+      if (estado.estaApagado() || pausa.estaEnPausa()) continue
 
       // Fase 2 — Asistencia. Se revisa ANTES que las preguntas frecuentes:
       // "voy al entreno" es confirmar asistencia, no preguntar el horario.
       // Quien escribe es msg.key.participant en grupos (su número).
+      // Ronda 8: las confirmaciones usan las variantes en tono del coach
+      // (tono.js), así nunca se repite el mismo texto dos veces seguidas.
       const remitente = msg.key.participant || msg.key.remoteJid
       const nombre = msg.pushName || remitente.split('@')[0]
       const limpio = normalizar(texto)
@@ -193,14 +212,16 @@ async function iniciar() {
       if (intencion === 'confirmar') {
         // undefined = usa la fecha y el archivo por defecto.
         const r = asistencia.confirmar(remitente, nombre, undefined, undefined, pedido)
+        const eventoTxt = `${nombreEvento(r.evento)}${r.evento.hora ? ` (${r.evento.hora})` : ''}`
         respuesta = r.estado === 'nuevo'
-          ? `Listo, ${nombre}. Te anoté para el ${nombreEvento(r.evento)}${r.evento.hora ? ` (${r.evento.hora})` : ''}. Van ${r.total} hasta ahora.`
-          : `Ya estabas anotado para el ${nombreEvento(r.evento)}, ${nombre}.`
+          ? tono.rotar('voyNuevo', { nombre, evento: eventoTxt, total: r.total }, chatId)
+          : tono.rotar('voyYa', { nombre, evento: eventoTxt }, chatId)
       } else if (intencion === 'cancelar') {
         const r = asistencia.cancelar(remitente, undefined, undefined, pedido)
+        const eventoTxt = `${nombreEvento(r.evento)}${r.evento.hora ? ` (${r.evento.hora})` : ''}`
         respuesta = r.estado === 'quitado'
-          ? `Listo, ${nombre}. Te quité de la lista del ${nombreEvento(r.evento)}.`
-          : `No estabas anotado para el ${nombreEvento(r.evento)}, ${nombre}.`
+          ? tono.rotar('noVoy', { nombre, evento: eventoTxt }, chatId)
+          : tono.rotar('noEstaba', { nombre, evento: eventoTxt }, chatId)
       } else if (intencion === 'lista') {
         // "lista" sola: el próximo evento. "lista del juego" o "lista del
         // entreno": ese evento aunque no sea el próximo.
@@ -210,15 +231,22 @@ async function iniciar() {
             ? asistencia.proximoEntreno()
             : null
         const r = asistencia.lista(undefined, undefined, eventoFijo)
-        respuesta = r.total === 0
-          ? `Para el ${nombreEvento(r.evento)} nadie ha confirmado todavía. Escribe "voy" para anotarte.`
-          : `Para el ${nombreEvento(r.evento)} van ${r.total}:\n${r.nombres.map((n, i) => `${i + 1}. ${n}`).join('\n')}`
+        if (r.total === 0) {
+          respuesta = tono.rotar('listaVacia', { evento: nombreEvento(r.evento) }, chatId)
+        } else {
+          const lineas = r.nombres.map((n, i) => `${i + 1}. ${n}`).join('\n')
+          respuesta = tono.rotar('listaLlena', { evento: nombreEvento(r.evento), total: r.total, lineas }, chatId)
+        }
       }
 
-      // Ronda 7 — en el grupo el bot solo atiende asistencia (voy, no
-      // voy, lista): nada de preguntas, categorías ni saludos. En
-      // privado todo sigue igual.
-      if (!respuesta && canal.esGrupo(chatId)) continue
+      // Ronda 8 — en el grupo el bot TAMBIÉN responde preguntas (precios,
+      // horarios, ubicación, partidos), en tono del coach y con la base
+      // de conocimiento. Esto cambia la regla de la Ronda 7, que en el
+      // grupo solo atendía asistencia. Las categorías y el flujo de
+      // nombre+edad siguen FUERA del grupo: eso no se pregunta en un
+      // grupo de 30.
+      // (Ya no hay aquí el "if (!respuesta && es grupo) continue" de la
+      // Ronda 7: el grupo ahora pregunta y se le contesta.)
 
       // "¿Cuándo es el próximo juego?" — responde con el evento real.
       if (!respuesta && asistencia.esPreguntaProximo(limpio)) {
@@ -238,17 +266,36 @@ async function iniciar() {
       // Ronda 6b — En el grupo, a quien saluda por primera vez se le
       // contesta una vez invitándolo a escribir en privado: el saludo
       // completo (nombre y edad de un menor) no va en un grupo de 30.
+      // Ronda 8: en modo solo-grupo no se invita al privado (no
+      // contesta ahí), así que se saluda corto, en tono del coach.
       if (!respuesta && canal.esGrupo(chatId) && !saludo.yaSaludadoGrupo(remitente) && saludo.esSaludo(texto)) {
-        respuesta = saludo.FUNNEL_GRUPO
+        respuesta = modoGrupo.soloGrupo() ? tono.rotar('saludo', {}, chatId) : saludo.FUNNEL_GRUPO
         saludo.marcarSaludadoGrupo(remitente)
+      }
+
+      // Ronda 8 — Inteligencia de contexto: a quien YA saludó antes, un
+      // "hola" no le vuelve a soltar el menú inicial. Solo un saludo
+      // corto, en tono del coach, que rota. Esa era la queja de Mich:
+      // aunque ya contestaron, el bot parecía mandar siempre el mismo
+      // mensaje inicial.
+      if (!respuesta && saludo.esSaludo(texto)) {
+        const ya = canal.esGrupo(chatId) ? saludo.yaSaludadoGrupo(remitente) : saludo.yaSaludado(remitente)
+        if (ya) respuesta = tono.rotar('saludo', {}, chatId)
+      }
+
+      // Ronda 8 — "Gracias" solo: acuse corto en tono del coach, que
+      // rota (antes era siempre el mismo "De nada").
+      if (!respuesta && esGracias(texto)) {
+        respuesta = tono.rotar('gracias', {}, chatId)
       }
 
       // Fase 1 — Preguntas frecuentes (solo si no era asistencia ni próximo).
       if (!respuesta) respuesta = buscarRespuesta(texto)
       // Ronda 6b — En el grupo, si preguntan por entrar al equipo se les
       // da la info y se les invita a pasar al privado con nombre y edad.
-      // Solo la primera vez por persona.
-      if (respuesta === INSCRIPCION && canal.esGrupo(chatId) && !saludo.yaSaludadoGrupo(remitente)) {
+      // Solo la primera vez por persona. Ronda 8: en modo solo-grupo no
+      // se invita al privado (no contesta ahí): solo va la info.
+      if (respuesta === INSCRIPCION && canal.esGrupo(chatId) && !modoGrupo.soloGrupo() && !saludo.yaSaludadoGrupo(remitente)) {
         respuesta += '\n\nSi es para inscribir a un jugador, escríbenos en privado a este número con su nombre y edad y te decimos su categoría.'
         saludo.marcarSaludadoGrupo(remitente)
       }

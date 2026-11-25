@@ -13,22 +13,23 @@ const { normalizar } = require('./respuestas')
 
 const ARCHIVO = process.env.SALUDADOS_ARCHIVO || path.join(__dirname, 'data', 'saludados.json')
 
-// Mensaje de bienvenida — Ronda 6 (16/11, texto del coach Stephen Mercado).
-// Se le muestra en privado a quien escribe por primera vez (si su mensaje
-// no tiene respuesta) y se le pide el nombre y la edad del jugador para
-// decirle su categoría. Queda marcado como "esperando datos" hasta que
-// responda con nombre y edad (ver categorias.js).
-const BIENVENIDA = '🏀 ¡Bienvenido a Hechiceros Coacalco!\n'
+// Mensaje de bienvenida — Ronda 6 (16/11, texto del coach Stephen Mercado),
+// reescrito en su tono en la Ronda 8 (25/11): saludo suyo, corto, sin
+// emojis. Se le muestra en privado a quien escribe por primera vez (si
+// su mensaje no tiene respuesta) y se le pide el nombre y la edad del
+// jugador para decirle su categoría. Queda marcado como "esperando
+// datos" hasta que responda con nombre y edad (ver categorias.js).
+const BIENVENIDA = 'Hola, buenas tardes, espero se encuentren bien.\n'
   + '\n'
-  + 'Gracias por contactarnos.\n'
-  + '\n'
-  + 'Cuéntanos el nombre y edad del jugador, y te compartimos nuestros horarios y categorías disponibles.'
+  + 'Soy el bot de Hechiceros Coacalco. Para decirte la categoría del jugador, pásame su nombre y edad.'
 
 // Qué se le contesta en el grupo a quien saluda por primera vez: el
 // saludo completo con nombre y edad va en privado (en un grupo de 30 no
 // se pide el nombre y la edad de un menor), así que se le invita a
-// escribir en privado. Solo una vez por persona.
-const FUNNEL_GRUPO = '🏀 ¡Hola! Soy el bot de Hechiceros Coacalco.\n'
+// escribir en privado. Solo una vez por persona. En modo solo-grupo
+// (Ronda 8) no se usa: el privado no contesta, así que el bot saluda
+// corto en el grupo en vez de invitar al privado.
+const FUNNEL_GRUPO = 'Hola, buenas tardes, espero se encuentren bien.\n'
   + '\n'
   + 'Para inscribir a un jugador, escríbenos en privado a este número con su nombre y edad, y te decimos su categoría y horarios.'
 

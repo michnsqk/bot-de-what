@@ -10,6 +10,10 @@ module.exports = {
   // y en su chat privado. Los avisos programados siguen saliendo SOLO
   // en grupos (ver avisos.js): un privado nunca recibe avisos.
   // Si se vuelve a poner true, el bot solo responde en grupos.
+  // Ronda 8: por el momento el privado está apagado por otro lado, con
+  // el flag de data/modo-grupo.json (decisión de Mich 25/11): para
+  // reactivar lo privado no hay que tocar código, solo ese archivo.
+  // El código de bienvenida y categorías en privado queda intacto.
   soloGrupos: false,
 
   // Espera en milisegundos antes de reintentar si se cae la conexión.

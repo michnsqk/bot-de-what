@@ -153,9 +153,10 @@ function esPreguntaProximo(texto) {
 }
 
 // El texto con el que el bot responde a "¿cuándo es el próximo evento?".
+// Tono del coach (Ronda 8): corto, sin adornos.
 function mensajeProximo(ahora = new Date(), archivo = ARCHIVO) {
   const { evento, total } = lista(ahora, archivo)
-  return `El próximo evento es el ${evento.nombre}${evento.hora ? ` (${evento.hora})` : ''}.\n\nVan ${total} confirmados.\n\nEscribe "voy" para confirmar.`
+  return `El próximo es el ${evento.nombre}${evento.hora ? ` (${evento.hora})` : ''}.\n\nVan ${total} confirmados.\n\nEscribe "voy" para confirmar.`
 }
 
 function armarEvento({ y, m, d }, tipo) {

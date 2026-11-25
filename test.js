@@ -5,10 +5,13 @@
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
-const { reglas, extraerTexto, normalizar, categoriaParaEdad, LISTA_CATEGORIAS, INSCRIPCION } = require('./respuestas')
+const { reglas, extraerTexto, normalizar, esGracias, categoriaParaEdad, LISTA_CATEGORIAS, INSCRIPCION } = require('./respuestas')
 const A = require('./asistencia')
 const V = require('./avisos')
 const P = require('./pausa')
+const E = require('./estado')
+const MG = require('./modo-grupo')
+const T = require('./tono')
 const C = require('./coach')
 const K = require('./canal')
 const S = require('./saludo')
@@ -39,7 +42,7 @@ async function main() {
     ['cuanto cuesta la mensualidad', 'Mensualidad'],
     ['donde entrenan', 'Berriozabal'],
     ['a qué hora entrenan', 'Entrenamientos'],
-    ['hola', 'Bot del equipo'],
+    ['hola', 'Pregúntame por'],
     ['hola, ¿cuánto cuesta?', 'Mensualidad'],
     ['bot, ¿cuál es el horario?', 'Entrenamientos'],
     ['juegos el domingo', 'domingos'],
@@ -65,9 +68,7 @@ async function main() {
     ['categoría u-13', 'U-13'],
     ['qué categoría es sub 21', 'Sub-21'],
     ['categoría libre', 'Libre'],
-    ['gracias', 'De nada'],
     ['gracias, ¿cuánto cuesta?', 'Mensualidad'],
-    ['muchas gracias', 'De nada'],
     ['q es el horario', 'Entrenamientos'],
     ['q cuesta la mensualidad', 'Mensualidad'],
     ['tmb quiero saber el horario', 'Entrenamientos'],
@@ -342,7 +343,7 @@ async function main() {
   check(mc.includes('Chupón') && mc.includes('4 a 7 años') && mc.includes('3:30 a 5:30') && mc.includes('$100') && mc.includes('cortesía') && mc.includes('hidratación') && mc.includes('Mensualidad: $500'), 'mensaje categoría: Chupón con horarios, inscripción, qué llevar y costos')
   check(CE.mensajeCategoria(null, 25).includes('Categoría Libre') && !CE.mensajeCategoria(null, 25).includes('null'), 'mensaje categoría: sin nombre, Libre, sin "null"')
   check(CE.mensajeCategoria('Ana', 3).includes('desde los 4 años'), 'mensaje categoría: 3 años -> desde los 4')
-  check(S.BIENVENIDA.includes('Bienvenido a Hechiceros Coacalco') && S.BIENVENIDA.includes('nombre y edad'), 'bienvenida: texto del coach')
+  check(S.BIENVENIDA.includes('Hechiceros Coacalco') && S.BIENVENIDA.includes('nombre y edad'), 'bienvenida: texto del coach')
   const tmpE = path.join(tmpDir, 'esperando-datos.json')
   check(S.esperandoDatos('5215522222222@s.whatsapp.net', tmpE) === false, 'esperando datos: al inicio no')
   S.marcarEsperandoDatos('5215522222222@s.whatsapp.net', tmpE)
@@ -367,7 +368,7 @@ async function main() {
   check(S.yaSaludadoGrupo('5215522222222@s.whatsapp.net', tmpG6) === true, 'saludo grupo: marcado queda guardado')
   check(!fs.existsSync(`${tmpG6}.tmp`), 'saludo grupo: escritura atómica, sin temporal')
   check(INSCRIPCION.includes('$100') && INSCRIPCION.includes('cortesía'), 'inscripción: texto único exportado')
-  check(menu.includes('\n\n') && menu.includes('*Bot del equipo*'), 'menú: con espacios y título en negrita')
+  check(menu.includes('\n\n') && menu.includes('Pregúntame por'), 'menú: con espacios y saludo del coach')
   check(LISTA_CATEGORIAS.includes('\n\n') && LISTA_CATEGORIAS.includes('*Categorías por edad:*'), 'lista categorías: con espacios y título en negrita')
   check(S.BIENVENIDA.includes('\n\n'), 'bienvenida: con espacios entre líneas')
   check(CE.mensajeCategoria('Juan', 6).includes('\n\n') && CE.mensajeCategoria('Juan', 6).includes('*Chupón*'), 'mensaje categoría: con espacios y categoría en negrita')
@@ -587,6 +588,136 @@ async function main() {
   check(PJ.cargar(tmpPJ2).avisos[0].enviado === true, 'recordatorio 30m: queda marcado como enviado')
   check(PJ.programarRecordatorios(sockT, '111@g.us', { archivo: tmpPJ2, ahora: t0 }) === 0, 'recordatorio 30m: ya enviado no se vuelve a armar')
   check(PJ.programarRecordatorios(sockT, null, { archivo: tmpPJ2 }) === 0, 'recordatorio: sin grupo no se arma nada')
+
+  // 11. Ronda 8: tono del coach, rotación, apagado total, solo-grupo.
+  // 11a. Rotación de variantes: 3 por tipo, nunca el mismo dos veces
+  // seguidas en el mismo chat, y cada chat rota por su cuenta.
+  const tmpV8 = path.join(tmpDir, 'variantes.json')
+  check(T.cuantas('voyNuevo') === 3 && T.cuantas('gracias') === 3 && T.cuantas('avisoEntreno') === 3 && T.cuantas('saludo') === 3, 'tono: 3 variantes por tipo')
+  const pVoy = { nombre: 'Mich', evento: 'entreno del martes, 10 de noviembre (3:30 a 5:30 pm)', total: 2 }
+  const v1 = T.rotar('voyNuevo', pVoy, '111@g.us', tmpV8)
+  const v2 = T.rotar('voyNuevo', pVoy, '111@g.us', tmpV8)
+  const v3 = T.rotar('voyNuevo', pVoy, '111@g.us', tmpV8)
+  const v4 = T.rotar('voyNuevo', pVoy, '111@g.us', tmpV8)
+  check(v1 !== v2 && v2 !== v3 && v1 !== v3, 'tono: voyNuevo rota 3 textos distintos')
+  check(v4 === v1, 'tono: la cuarta vez vuelve a la primera variante')
+  check(v1.includes('Perfecto') && v1.includes('Mich') && v1.includes('Van 2'), 'tono: voyNuevo trae acuse del coach, nombre y total')
+  const vOtro = T.rotar('voyNuevo', pVoy, '222@g.us', tmpV8)
+  check(vOtro === v1, 'tono: otro grupo empieza su propia rotación en la primera variante')
+  check(JSON.parse(fs.readFileSync(tmpV8, 'utf8'))['111@g.us|voyNuevo'] === 0, 'tono: la última variante queda guardada en el archivo')
+  check(!fs.existsSync(`${tmpV8}.tmp`), 'tono: escritura atómica, sin temporal')
+  // "Gracias" rota: las 3 son distintas y todas dicen lo mismo en fondo.
+  const g1 = T.rotar('gracias', {}, '111@g.us', tmpV8)
+  const g2 = T.rotar('gracias', {}, '111@g.us', tmpV8)
+  const g3 = T.rotar('gracias', {}, '111@g.us', tmpV8)
+  check(g1 !== g2 && g2 !== g3 && g1.includes('nos vemos en el entreno') && g2.includes('nos vemos en el entreno'), 'tono: gracias rota 3 acuses distintos')
+  // Ninguna variante lleva emojis ni tono formal.
+  const pDummy = { nombre: 'Mich', evento: 'entreno del martes', total: 2, lineas: '1. Mich', hora: '3:30 a 5:30 pm', confirmados: 'Van 2 confirmados: Mich, Luis' }
+  let sinEmoji = true
+  for (const tipo of Object.keys(T.VARIANTES)) {
+    const txt = T.rotar(tipo, pDummy, 'prueba-emoji', tmpV8)
+    if (/[🏀🤖]/.test(txt) || /estimado socio/i.test(txt)) sinEmoji = false
+  }
+  check(sinEmoji, 'tono: ninguna variante lleva emojis ni "Estimado socio"')
+
+  // 11b. "Gracias" solo es acuse; con pregunta es la pregunta.
+  check(esGracias('gracias') === true, 'gracias: gracias solo -> acuse')
+  check(esGracias('muchas gracias') === true, 'gracias: muchas gracias -> acuse')
+  check(esGracias('¡Gracias!') === true, 'gracias: ¡Gracias! -> acuse')
+  check(esGracias('gracias, ¿cuánto cuesta?') === false, 'gracias: gracias + pregunta no es solo gracias')
+  check(esGracias('horario') === false, 'gracias: horario no es gracias')
+  check(esGracias('') === false, 'gracias: vacío no es gracias')
+  check(!reglas.find((r) => r.claves.some((c) => norm('gracias').includes(c))), 'gracias: ya no hay regla fija de gracias (rota en tono.js)')
+
+  // 11c. Estado del bot: activo, pausa y apagado.
+  const tmpE8 = path.join(tmpDir, 'estado-bot.json')
+  const tmpP8 = path.join(tmpDir, 'pausa-8.json')
+  check(E.estaApagado(tmpE8) === false, 'estado: sin archivo -> no apagado')
+  check(E.modo(tmpE8, tmpP8) === 'activo', 'estado: sin nada -> activo')
+  E.ponerApagado(true, tmpE8)
+  check(E.estaApagado(tmpE8) === true, 'estado: !apagar -> apagado')
+  check(E.modo(tmpE8, tmpP8) === 'apagado', 'estado: apagado manda sobre todo')
+  check(!fs.existsSync(`${tmpE8}.tmp`), 'estado: escritura atómica, sin temporal')
+  check(JSON.parse(fs.readFileSync(tmpE8, 'utf8')).apagado === true, 'estado: el archivo guarda el apagado')
+  E.ponerApagado(false, tmpE8)
+  P.ponerPausa(true, tmpP8)
+  check(E.modo(tmpE8, tmpP8) === 'pausa', 'estado: sin apagado y en pausa -> pausa')
+  P.ponerPausa(false, tmpP8)
+  check(E.modo(tmpE8, tmpP8) === 'activo', 'estado: sin apagado ni pausa -> activo')
+
+  // 11d. Modo solo-grupo: por defecto sí, se puede quitar y volver.
+  const tmpMG8 = path.join(tmpDir, 'modo-grupo.json')
+  check(MG.soloGrupo(tmpMG8) === true, 'solo-grupo: sin archivo -> solo grupo (decisión 25/11)')
+  MG.ponerSoloGrupo(false, tmpMG8)
+  check(MG.soloGrupo(tmpMG8) === false, 'solo-grupo: poner false -> responde también en privado')
+  MG.ponerSoloGrupo(true, tmpMG8)
+  check(MG.soloGrupo(tmpMG8) === true, 'solo-grupo: poner true -> solo grupo de nuevo')
+  check(!fs.existsSync(`${tmpMG8}.tmp`), 'solo-grupo: escritura atómica, sin temporal')
+
+  // 11e. Comandos !apagar, !encender y !estado.
+  const tmpA8 = path.join(tmpDir, 'asistencia-8.json')
+  const tmpP8b = path.join(tmpDir, 'pausa-8b.json')
+  const tmpE8b = path.join(tmpDir, 'estado-bot-8b.json')
+  const sock8 = { enviados: [], sendMessage: async (chatId, m) => { sock8.enviados.push(m.text) } }
+  const opc8 = { ahora: martes5c, archivoAsistencia: tmpA8, archivoPausa: tmpP8b, archivoEstado: tmpE8b }
+  let r8 = await C.manejarComando('!estado', sock8, '111@g.us', opc8)
+  check(r8.includes('activo'), '!estado: al inicio dice activo')
+  r8 = await C.manejarComando('!apagar', sock8, '111@g.us', opc8)
+  check(r8.includes('apagado') && E.estaApagado(tmpE8b) === true, '!apagar: apaga todo y lo guarda')
+  r8 = await C.manejarComando('!apagar', sock8, '111@g.us', opc8)
+  check(r8.includes('ya estaba apagado'), '!apagar dos veces: avisa que ya estaba')
+  r8 = await C.manejarComando('!estado', sock8, '111@g.us', opc8)
+  check(r8.includes('apagado'), '!estado apagado: dice que está apagado')
+  r8 = await C.manejarComando('!info', sock8, '111@g.us', opc8)
+  check(r8.includes('apagado'), '!info apagado: dice que está apagado')
+  r8 = await C.manejarComando('!encender', sock8, '111@g.us', opc8)
+  check(r8.includes('encendido') && E.estaApagado(tmpE8b) === false && P.estaEnPausa(tmpP8b) === false, '!encender: vuelve a encender todo')
+  r8 = await C.manejarComando('!encender', sock8, '111@g.us', opc8)
+  check(r8.includes('ya estaba activo'), '!encender dos veces: avisa que ya estaba')
+  await C.manejarComando('!apagar', sock8, '111@g.us', opc8)
+  await C.manejarComando('!pausa', sock8, '111@g.us', opc8)
+  r8 = await C.manejarComando('!encender', sock8, '111@g.us', opc8)
+  check(E.modo(tmpE8b, tmpP8b) === 'activo', '!encender quita también la pausa: vuelve a activo')
+  r8 = await C.manejarComando('!nose', sock8, '111@g.us', opc8)
+  check(r8.includes('!apagar') && r8.includes('!encender') && r8.includes('!estado'), 'ayuda: trae !apagar, !encender y !estado')
+
+  // 11f. Los avisos rotan: 3 saludos distintos, todos con los datos.
+  const tmpV8b = path.join(tmpDir, 'variantes-avisos.json')
+  const a1 = V.mensajeRecordatorioEntreno(evE, 2, ['Mich', 'Luis'], '111@g.us', tmpV8b)
+  const a2 = V.mensajeRecordatorioEntreno(evE, 2, ['Mich', 'Luis'], '111@g.us', tmpV8b)
+  const a3 = V.mensajeRecordatorioEntreno(evE, 2, ['Mich', 'Luis'], '111@g.us', tmpV8b)
+  const a4 = V.mensajeRecordatorioEntreno(evE, 2, ['Mich', 'Luis'], '111@g.us', tmpV8b)
+  check(a1 !== a2 && a2 !== a3 && a4 === a1, 'aviso entreno: rota 3 saludos distintos')
+  check(a1.includes('Hoy entrenamos') && a1.includes('3:30 a 5:30 pm') && a1.includes('Van 2 confirmados: Mich, Luis'), 'aviso entreno: la variante trae hora y confirmados')
+  const aOtro = V.mensajeRecordatorioEntreno(evE, 2, ['Mich', 'Luis'], '222@g.us', tmpV8b)
+  check(aOtro === a1, 'aviso entreno: otro grupo rota por su cuenta')
+  const aj1 = V.mensajeRecordatorioJuego(evJ, 1, ['Ana'], '111@g.us', tmpV8b)
+  const aj2 = V.mensajeRecordatorioJuego(evJ, 1, ['Ana'], '111@g.us', tmpV8b)
+  check(aj1 !== aj2 && aj1.includes('Mañana es el juego') && aj1.includes('Van 1 confirmados: Ana'), 'aviso juego: rota y trae el nombre')
+
+  // 11g. El recordatorio del partido rota el saludo y respeta el apagado.
+  const tmpV8c = path.join(tmpDir, 'variantes-partido.json')
+  const mp1 = PJ.mensajeRecordatorioPartido({ fechaISO: '2026-11-22T19:00:00.000Z', rival: 'Rezball' }, { tipo: '30m', enISO: '2026-11-22T18:30:00.000Z' }, 0, [], '111@g.us', tmpV8c)
+  const mp2 = PJ.mensajeRecordatorioPartido({ fechaISO: '2026-11-22T19:00:00.000Z', rival: 'Rezball' }, { tipo: '30m', enISO: '2026-11-22T18:30:00.000Z' }, 0, [], '111@g.us', tmpV8c)
+  check(mp1 !== mp2 && mp1.includes('Hoy jugamos') && mp1.includes('faltan 30 minutos') && mp1.includes('Rezball'), 'aviso partido: rota el saludo y trae hora, rival y faltan 30 minutos')
+  const t8 = new Date()
+  const tmpPJ8a = path.join(tmpDir, 'partido-8a.json')
+  const tmpE8c = path.join(tmpDir, 'estado-bot-8c.json')
+  E.ponerApagado(true, tmpE8c)
+  const juego8a = { fechaISO: new Date(t8.getTime() + 31 * 60 * 1000).toISOString(), rival: 'Rezball', avisos: [{ tipo: '30m', enISO: new Date(t8.getTime() + 1200).toISOString(), enviado: false }] }
+  PJ.guardar(juego8a, tmpPJ8a)
+  const sock8a = { enviados: [], sendMessage: async (chatId, m) => { sock8a.enviados.push(m.text) } }
+  const arm8a = PJ.programarRecordatorios(sock8a, '111@g.us', { archivo: tmpPJ8a, ahora: t8, archivoEstado: tmpE8c })
+  check(arm8a === 1, 'recordatorio partido apagado: se arma el temporizador')
+  await sleep(2000)
+  check(sock8a.enviados.length === 0, 'recordatorio partido apagado: no sale mientras está apagado')
+  check(PJ.cargar(tmpPJ8a).avisos[0].enviado === true, 'recordatorio partido apagado: queda marcado como enviado')
+
+  // 11h. Tono del coach en los textos que ve el usuario: sin emojis.
+  const { MENU, HORARIO, COSTOS } = require('./respuestas')
+  const textosUsuario = [MENU, HORARIO, COSTOS, LISTA_CATEGORIAS, INSCRIPCION, S.BIENVENIDA, S.FUNNEL_GRUPO, CE.mensajeCategoria('Juan', 6)]
+  check(textosUsuario.every((t) => !/[🏀🤖]/.test(t)), 'tono: menú, bienvenida, funnel, categoría y datos sin emojis')
+  check(!/estimado socio/i.test(textosUsuario.join(' ')), 'tono: ningún texto dice "Estimado socio"')
 
   fs.rmSync(tmpDir, { recursive: true, force: true })
   console.log(fails === 0 ? `TODAS LAS PRUEBAS PASAN (${total}/${total})` : `${fails} FALLOS de ${total}`)

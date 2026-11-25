@@ -84,9 +84,9 @@ function categoriaParaEdad(edad) {
   return null
 }
 
-const MENU = '🏀 *Bot del equipo*\n'
+const MENU = 'Buenas tardes, espero se encuentren bien.\n'
   + '\n'
-  + '*Pregúntame por:*\n'
+  + 'Pregúntame por:\n'
   + '• horario — entrenamientos y juegos\n'
   + '• costos — mensualidad, semana y por clase\n'
   + '• juegos — partidos del domingo\n'
@@ -95,7 +95,7 @@ const MENU = '🏀 *Bot del equipo*\n'
   + '• qué llevar — hidratación, ropa deportiva y balón\n'
   + '• categorías — Chupón, Benjamín, Infantil, U-13 a Sub-22 y Libre\n'
   + '\n'
-  + '*Para asistencia:*\n'
+  + 'Para asistencia:\n'
   + '• voy — confirmar asistencia al próximo evento\n'
   + '• no voy — quitarme de la lista\n'
   + '• lista — ver quiénes van al próximo evento\n'
@@ -114,12 +114,21 @@ const MENU = '🏀 *Bot del equipo*\n'
 // - Categorías va antes que inscripción: "¿qué categoría le toca a mi
 //   hijo de 10 años para entrar?" debe responder las categorías, no la
 //   inscripción.
-// - Inscripción va antes que "gracias": "gracias, ¿cómo me inscribo?"
+// - Inscripción va antes que el menú: "gracias, ¿cómo me inscribo?"
 //   debe responder lo de inscribirse.
 // - Menú va AL FINAL: "Hola, ¿cuánto cuesta?" responde costos, no el menú.
 //   "Hola" solo sí responde el menú.
-// - "Gracias" va justo antes del menú: "gracias, ¿cuánto cuesta?"
-//   responde costos, no "de nada".
+// - "Gracias" NO es una regla: se atiende aparte en index.js con las
+//   variantes de tono.js, para que no sea siempre el mismo "De nada".
+//   Tiene que ser SOLO las gracias: "gracias, ¿cuánto cuesta?" es una
+//   pregunta de costos, no un agradecimiento.
+const GRACIAS = ['gracias', 'muchas gracias', 'muchisimas gracias', 'mil gracias', 'gracias coach', 'gracias bot']
+
+function esGracias(texto) {
+  if (typeof texto !== 'string' || !texto.trim()) return false
+  const limpio = normalizar(texto).replace(/[^a-zñ ]/g, '').replace(/\s+/g, ' ').trim()
+  return GRACIAS.includes(limpio)
+}
 const reglas = [
   { claves: ['donde', 'ubicacion', 'hubicacion', 'lugar', 'cancha', 'direccion'], respuesta: 'La ubicación es Berriozabal Manzana 001, Los Héroes Coacalco, 55712 San Francisco Coacalco, Méx.' },
   { claves: ['llevar', 'llevo'], respuesta: 'Hidratación, ropa deportiva y balón de basketball.' },
@@ -129,8 +138,7 @@ const reglas = [
   { claves: ['juego', 'partido', 'domingo'], respuesta: 'Los juegos son los domingos. Entrenamientos de lunes a viernes, 3:30 a 5:30 pm.' },
   { claves: ['coach', 'entrenador', 'profe'], respuesta: 'El coach es Stephen Mercado. Si necesitas algo, escríbele directo en el grupo y te contesta.' },
   { claves: ['inscrib', 'entrar al equipo', 'quiero entrar', 'me quiero unir', 'quiero unirme', 'como entro'], respuesta: INSCRIPCION },
-  { claves: ['gracias'], respuesta: '¡De nada! Nos vemos en el entreno. 🏀' },
   { claves: ['menu', 'ayuda', 'info', 'hola', 'bot'], respuesta: MENU },
 ]
 
-module.exports = { reglas, extraerTexto, normalizar, HORARIO, COSTOS, MENU, INSCRIPCION, categoriaParaEdad, LISTA_CATEGORIAS }
+module.exports = { reglas, extraerTexto, normalizar, esGracias, HORARIO, COSTOS, MENU, INSCRIPCION, categoriaParaEdad, LISTA_CATEGORIAS }

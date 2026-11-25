@@ -23,6 +23,8 @@ const fs = require('fs')
 const path = require('path')
 const cron = require('node-cron')
 const asistencia = require('./asistencia')
+const tono = require('./tono')
+const estado = require('./estado')
 
 const ARCHIVO_GRUPOS = process.env.GRUPOS_ARCHIVO || path.join(__dirname, 'data', 'grupos.json')
 
@@ -76,27 +78,39 @@ function textoConfirmados(total, nombres = []) {
   return texto + '.'
 }
 
-function mensajeRecordatorioEntreno(evento, total, nombres = []) {
-  return `🏀 *Hoy entrenamos*\n\n${evento.nombre} (${evento.hora}).\n\n${textoConfirmados(total, nombres)}\n\nConfirma con "voy". Escribe "lista" para ver quiénes van.`
+// Ronda 8: el saludo del aviso rota (tono del coach) para que no sea
+// siempre el mismo texto. chatId es el grupo: cada grupo rota por su
+// cuenta. archivoVariantes es opcional (solo para las pruebas).
+function mensajeRecordatorioEntreno(evento, total, nombres = [], chatId, archivoVariantes) {
+  return tono.rotar('avisoEntreno', {
+    evento: evento.nombre,
+    hora: evento.hora,
+    confirmados: textoConfirmados(total, nombres),
+  }, chatId || 'general', archivoVariantes)
 }
 
-function mensajeRecordatorioJuego(evento, total, nombres = []) {
-  return `🏀 *Mañana es el ${evento.nombre}.*\n\n${textoConfirmados(total, nombres)}\n\nConfirma con "voy". Escribe "lista" para ver quiénes van.`
+function mensajeRecordatorioJuego(evento, total, nombres = [], chatId, archivoVariantes) {
+  return tono.rotar('avisoJuego', {
+    evento: evento.nombre,
+    confirmados: textoConfirmados(total, nombres),
+  }, chatId || 'general', archivoVariantes)
 }
 
 // Mensaje del recordatorio del próximo evento (el que toque: entreno o
 // juego). Lo usa el comando "!recordatorio" del coach.
-function mensajeRecordatorioProximo(ahora = new Date(), archivo) {
+function mensajeRecordatorioProximo(ahora = new Date(), archivo, chatId, archivoVariantes) {
   const { evento, total, nombres } = asistencia.lista(ahora, archivo)
   return evento.tipo === 'juego'
-    ? mensajeRecordatorioJuego(evento, total, nombres)
-    : mensajeRecordatorioEntreno(evento, total, nombres)
+    ? mensajeRecordatorioJuego(evento, total, nombres, chatId, archivoVariantes)
+    : mensajeRecordatorioEntreno(evento, total, nombres, chatId, archivoVariantes)
 }
 
-async function enviarATodos(sock, texto, config) {
+// construirMensaje es una función (grupo) => texto: el mensaje se arma
+// por grupo, para que la rotación de variantes sea por grupo.
+async function enviarATodos(sock, construirMensaje, config) {
   for (const grupo of gruposDestino(config)) {
     try {
-      await sock.sendMessage(grupo, { text: texto })
+      await sock.sendMessage(grupo, { text: construirMensaje(grupo) })
       console.log('Aviso enviado a', grupo)
     } catch (err) {
       console.error('No se pudo mandar el aviso a', grupo, '-', err.message)
@@ -120,9 +134,10 @@ function programarAvisos(sock, config) {
   } else {
     cron.schedule(config.recordatorioEntreno, async () => {
       if (!sockActual) return
+      if (estado.estaApagado()) return // Ronda 8: !apagar para todo, también los avisos
       const { evento, total, nombres } = asistencia.lista()
       if (evento.tipo !== 'entreno') return // por si el cron y el evento no coinciden
-      await enviarATodos(sockActual, mensajeRecordatorioEntreno(evento, total, nombres), config)
+      await enviarATodos(sockActual, (grupo) => mensajeRecordatorioEntreno(evento, total, nombres, grupo), config)
     }, { timezone: config.zonaHoraria })
   }
 
@@ -131,9 +146,10 @@ function programarAvisos(sock, config) {
   } else {
     cron.schedule(config.recordatorioJuego, async () => {
       if (!sockActual) return
+      if (estado.estaApagado()) return // Ronda 8: !apagar para todo, también los avisos
       const { evento, total, nombres } = asistencia.lista()
       if (evento.tipo !== 'juego') return
-      await enviarATodos(sockActual, mensajeRecordatorioJuego(evento, total, nombres), config)
+      await enviarATodos(sockActual, (grupo) => mensajeRecordatorioJuego(evento, total, nombres, grupo), config)
     }, { timezone: config.zonaHoraria })
   }
 
