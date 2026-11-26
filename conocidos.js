@@ -63,4 +63,10 @@ function enLugarDeMenu(respuesta, yaLoConozco, chatId, archivoVariantes) {
   return tono.rotar('saludo', {}, chatId, archivoVariantes)
 }
 
-module.exports = { yaConocido, marcarConocido, enLugarDeMenu }
+// Todos los números que ya escribieron (para armar la lista del equipo
+// cuando no se puede leer el grupo).
+function listar(archivo = ARCHIVO) {
+  return cargar(archivo)
+}
+
+module.exports = { yaConocido, marcarConocido, enLugarDeMenu, listar }

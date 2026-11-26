@@ -76,6 +76,29 @@ const VARIANTES = {
     (p) => `Hola, buenas tardes.\n\nMañana es el ${p.evento}.\n\n${p.confirmados}\n\n¿Van? Confírmenme con "voy". "lista" para ver quiénes van.`,
     (p) => `Buenas tardes a todas, espero se encuentren bien.\n\nMañana es el ${p.evento}.\n\n${p.confirmados}\n\nMe avisan con "voy" si van. "lista" para ver quiénes van.`,
   ],
+  // Ronda 9 — !cierre: la lista final del evento, con el conteo.
+  cierre: [
+    (p) => `Perfecto, para el ${p.evento} van ${p.total}:\n${p.lineas}`,
+    (p) => `Excelente, así quedó la lista del ${p.evento} (${p.total}):\n${p.lineas}`,
+    (p) => `Listo, para el ${p.evento} van ${p.total} confirmados:\n${p.lineas}`,
+  ],
+  // Ronda 9 — el evento se canceló: "voy" ya no anota.
+  eventoCancelado: [
+    (p) => `Tranquilo, ${p.nombre}. El ${p.evento} se canceló, no pasa nada. Nos vemos en el siguiente.`,
+    (p) => `Perfecto, ${p.nombre}. El ${p.evento} se canceló, gracias por avisar. Nos vemos en el siguiente.`,
+    (p) => `${p.nombre}, el ${p.evento} ya no va, se canceló. Nos vemos en el siguiente.`,
+  ],
+  // Ronda 9 — recordatorio de mensualidad ($500): día 1 y día 15.
+  avisoMensualidad: [
+    (p) => `Buenas tardes, espero se encuentren bien.\n\nLes recuerdo que la mensualidad de ${p.mes} es de $500. Con gusto me la pueden pasar en el entreno.\n\nGracias.`,
+    (p) => `Hola, buenas tardes.\n\nLes recuerdo la mensualidad de ${p.mes}: $500. Me la pueden pasar en el entreno, con gusto.\n\nGracias.`,
+    (p) => `Buenas tardes a todas, espero se encuentren bien.\n\nLa mensualidad de ${p.mes} es de $500. Quien pueda, me la pasa en el entreno.\n\nGracias.`,
+  ],
+  avisoMensualidad15: [
+    (p) => `Buenas tardes, espero se encuentren bien.\n\nLes recuerdo con cariño que todavía falta la mensualidad de ${p.mes} ($500) para algunos. Cuando puedan, me la pasan en el entreno.\n\nGracias.`,
+    (p) => `Hola, buenas tardes.\n\nUn recordatorio suave: la mensualidad de ${p.mes} es de $500 y todavía faltan algunos. Me la pueden pasar en el entreno, con gusto.\n\nGracias.`,
+    (p) => `Buenas tardes a todas, espero se encuentren bien.\n\nLes recuerdo que la mensualidad de ${p.mes} ($500) sigue pendiente para algunos. Cuando puedan, me la pasan en el entreno.\n\nGracias.`,
+  ],
 }
 
 function cargar(archivo = ARCHIVO) {

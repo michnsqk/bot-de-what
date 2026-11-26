@@ -28,6 +28,7 @@ const estado = require('./estado')
 const modoGrupo = require('./modo-grupo')
 const tono = require('./tono')
 const conocidos = require('./conocidos')
+const cambios = require('./cambios')
 
 const logger = pino({ level: 'silent' })
 
@@ -62,6 +63,18 @@ function buscarRespuesta(texto) {
 // para esa fecha (Ronda 7); si no, el nombre normal del evento.
 function nombreEvento(evento) {
   return partido.textoEventoJuego(evento)
+}
+
+// Ronda 9 — doble jornada: ¿a qué juego se refiere el mensaje?
+// Devuelve el juego objetivo, null si no hay doble jornada, o
+// 'ambiguo' si quiso especificar y no coincide con ningún juego.
+// Sin especificar, va al próximo: el primero que falta.
+function resolverJuegoObjetivo(limpio) {
+  const juegos = partido.juegosFuturos()
+  if (juegos.length <= 1) return null
+  const idx = partido.resolverJuegoObjetivo(limpio, juegos)
+  if (idx === 'ambiguo') return 'ambiguo'
+  return juegos[idx === null ? 0 : idx]
 }
 
 async function iniciar() {
@@ -105,6 +118,9 @@ async function iniciar() {
       console.log('Modo:', estado.modo(), '(!apagar lo apaga todo, !pausa solo las respuestas)')
       const { evento } = asistencia.lista()
       console.log('Próximo evento:', evento.nombre, evento.hora ? `(${evento.hora})` : '')
+      // Ronda 9: lo que ya pasó se archiva en data/historial.json para
+      // el resumen semanal.
+      asistencia.archivarPasados()
       avisos.programarAvisos(sock, config)
       // Ronda 7: si hay un partido anunciado guardado, se rearman sus
       // recordatorios (por si el bot se reinició).
@@ -115,6 +131,10 @@ async function iniciar() {
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return
+
+    // Ronda 9: archiva las listas de los eventos que ya pasaron, para
+    // que el resumen semanal las vea en el historial.
+    asistencia.archivarPasados()
 
     for (const msg of messages) {
       // Ronda 8: por el momento el bot solo contesta en el grupo (ver
@@ -163,19 +183,20 @@ async function iniciar() {
       // Ronda 8: si el bot está apagado, el partido se registra igual
       // (los recordatorios saldrán cuando se encienda), pero no se le
       // confirma nada: apagado es apagado.
+      // Ronda 9: doble jornada — el anuncio puede traer dos juegos.
       if (msg.key.fromMe) {
         if (canal.esGrupo(chatId) && texto) {
-          const juego = partido.anunciar(texto, new Date())
-          if (juego) {
+          const juegos = partido.anunciarJuegos(texto, new Date())
+          if (juegos && juegos.length) {
             partido.programarRecordatorios(sock, chatId)
             if (!estado.estaApagado()) {
               try {
-                await sock.sendMessage(chatId, { text: partido.mensajeConfirmacion(juego) }, { quoted: msg })
+                await sock.sendMessage(chatId, { text: partido.mensajeConfirmacionJuegos(juegos) }, { quoted: msg })
               } catch (err) {
                 console.error('No se pudo confirmar el partido:', err.message)
               }
             }
-            console.log('Partido anunciado:', juego.fechaISO, juego.rival || '')
+            console.log('Partido anunciado:', juegos.map((j) => `${j.fechaISO} vs ${j.rival || ''}`).join(' | '))
           }
         }
         continue
@@ -218,34 +239,63 @@ async function iniciar() {
       // ¿Para qué evento? "voy al juego" anota para el domingo aunque el
       // próximo evento sea un entreno; "voy" solo es el próximo evento.
       const pedido = asistencia.eventoPedido(limpio)
+      // Ronda 9 — doble jornada y cancelaciones: el evento base (el
+      // próximo de ese tipo) y, si es un juego con dos anunciados, el
+      // juego concreto ("voy al de las 2", "voy al segundo"; sin
+      // especificar, el primero que falta). Si quiso especificar y no
+      // coincide, se le pregunta en una línea.
+      const base = pedido === 'juego' ? asistencia.proximoJuego()
+        : pedido === 'entreno' ? asistencia.proximoEntreno()
+        : asistencia.proximoEvento()
+      let objetivoJuego = null
+      let ambiguoJuego = false
+      if (base.tipo === 'juego') {
+        const res = resolverJuegoObjetivo(limpio)
+        if (res === 'ambiguo') ambiguoJuego = true
+        else if (res) objetivoJuego = res
+      }
+      const eventoFijo = objetivoJuego ? partido.eventoParaJuego(objetivoJuego) : null
       let respuesta = null
       if (intencion === 'confirmar') {
-        // undefined = usa la fecha y el archivo por defecto.
-        const r = asistencia.confirmar(remitente, nombre, undefined, undefined, pedido)
-        const eventoTxt = `${nombreEvento(r.evento)}${r.evento.hora ? ` (${r.evento.hora})` : ''}`
-        respuesta = r.estado === 'nuevo'
-          ? tono.rotar('voyNuevo', { nombre, evento: eventoTxt, total: r.total }, chatId)
-          : tono.rotar('voyYa', { nombre, evento: eventoTxt }, chatId)
-      } else if (intencion === 'cancelar') {
-        const r = asistencia.cancelar(remitente, undefined, undefined, pedido)
-        const eventoTxt = `${nombreEvento(r.evento)}${r.evento.hora ? ` (${r.evento.hora})` : ''}`
-        respuesta = r.estado === 'quitado'
-          ? tono.rotar('noVoy', { nombre, evento: eventoTxt }, chatId)
-          : tono.rotar('noEstaba', { nombre, evento: eventoTxt }, chatId)
-      } else if (intencion === 'lista') {
-        // "lista" sola: el próximo evento. "lista del juego" o "lista del
-        // entreno": ese evento aunque no sea el próximo.
-        const eventoFijo = pedido === 'juego'
-          ? asistencia.proximoJuego()
-          : pedido === 'entreno'
-            ? asistencia.proximoEntreno()
-            : null
-        const r = asistencia.lista(undefined, undefined, eventoFijo)
-        if (r.total === 0) {
-          respuesta = tono.rotar('listaVacia', { evento: nombreEvento(r.evento) }, chatId)
+        if (ambiguoJuego) {
+          respuesta = partido.preguntaJuego(partido.juegosFuturos())
+        } else if (cambios.estaCancelado(base.clave)) {
+          // Ronda 9: si el evento se canceló (!cancelar), "voy" ya no anota.
+          respuesta = tono.rotar('eventoCancelado', { nombre, evento: nombreEvento(base) }, chatId)
         } else {
-          const lineas = r.nombres.map((n, i) => `${i + 1}. ${n}`).join('\n')
-          respuesta = tono.rotar('listaLlena', { evento: nombreEvento(r.evento), total: r.total, lineas }, chatId)
+          const r = asistencia.confirmar(remitente, nombre, undefined, undefined, pedido, eventoFijo)
+          const horaTxt = cambios.horaPara(r.evento.clave) || r.evento.hora
+          const eventoTxt = `${nombreEvento(r.evento)}${horaTxt ? ` (${horaTxt})` : ''}`
+          respuesta = r.estado === 'nuevo'
+            ? tono.rotar('voyNuevo', { nombre, evento: eventoTxt, total: r.total }, chatId)
+            : tono.rotar('voyYa', { nombre, evento: eventoTxt }, chatId)
+        }
+      } else if (intencion === 'cancelar') {
+        if (ambiguoJuego) {
+          respuesta = partido.preguntaJuego(partido.juegosFuturos())
+        } else {
+          const r = asistencia.cancelar(remitente, undefined, undefined, pedido, eventoFijo)
+          const horaTxt = cambios.horaPara(r.evento.clave) || r.evento.hora
+          const eventoTxt = `${nombreEvento(r.evento)}${horaTxt ? ` (${horaTxt})` : ''}`
+          respuesta = r.estado === 'quitado'
+            ? tono.rotar('noVoy', { nombre, evento: eventoTxt }, chatId)
+            : tono.rotar('noEstaba', { nombre, evento: eventoTxt }, chatId)
+        }
+      } else if (intencion === 'lista') {
+        if (ambiguoJuego) {
+          respuesta = partido.preguntaJuego(partido.juegosFuturos())
+        } else {
+          // "lista" sola: el próximo evento. "lista del juego" o "lista del
+          // entreno": ese evento aunque no sea el próximo.
+          // Ronda 9: con doble jornada, la lista es la del juego concreto.
+          const fijo = eventoFijo || (pedido === 'juego' ? asistencia.proximoJuego() : pedido === 'entreno' ? asistencia.proximoEntreno() : null)
+          const r = asistencia.lista(undefined, undefined, fijo)
+          if (r.total === 0) {
+            respuesta = tono.rotar('listaVacia', { evento: nombreEvento(r.evento) }, chatId)
+          } else {
+            const lineas = r.nombres.map((n, i) => `${i + 1}. ${n}`).join('\n')
+            respuesta = tono.rotar('listaLlena', { evento: nombreEvento(r.evento), total: r.total, lineas }, chatId)
+          }
         }
       }
 

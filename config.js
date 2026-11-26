@@ -26,6 +26,11 @@ module.exports = {
   recordatorioEntreno: '0 13 * * 1-5',
   recordatorioJuego: '0 18 * * 6',
 
+  // Ronda 9 — mensualidad ($500). Día 1 del mes a las 9 am: siempre.
+  // Día 15 a las 9 am: solo si todavía falta alguien por pagar.
+  recordatorioMensualidad: '0 9 1 * *',
+  recordatorioMensualidad15: '0 9 15 * *',
+
   // Grupo del equipo (opcional). Si lo pones aquí, ese es EL grupo del
   // bot: solo ahí contesta y manda avisos (Ronda 7). Si lo dejas en null,
   // el coach elige el grupo mandando !grupo dentro del grupo bueno, y el

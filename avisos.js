@@ -25,6 +25,8 @@ const cron = require('node-cron')
 const asistencia = require('./asistencia')
 const tono = require('./tono')
 const estado = require('./estado')
+const cambios = require('./cambios')
+const pagos = require('./pagos')
 
 const ARCHIVO_GRUPOS = process.env.GRUPOS_ARCHIVO || path.join(__dirname, 'data', 'grupos.json')
 
@@ -105,6 +107,25 @@ function mensajeRecordatorioProximo(ahora = new Date(), archivo, chatId, archivo
     : mensajeRecordatorioEntreno(evento, total, nombres, chatId, archivoVariantes)
 }
 
+// Ronda 9 — recordatorio de mensualidad. Día 1: siempre. Día 15: solo
+// si todavía falta alguien por pagar (roster es [{ telefono, nombre }]).
+// archivoVariantes es opcional (solo para las pruebas).
+function mensajeRecordatorioMensualidad(mes, chatId, archivoVariantes) {
+  return tono.rotar('avisoMensualidad', { mes: pagos.etiquetaMes(mes) }, chatId || 'general', archivoVariantes)
+}
+
+function mensajeRecordatorioMensualidad15(mes, chatId, archivoVariantes) {
+  return tono.rotar('avisoMensualidad15', { mes: pagos.etiquetaMes(mes) }, chatId || 'general', archivoVariantes)
+}
+
+// ¿Falta alguien por pagar este mes? roster es [{ telefono, nombre }].
+// Sin roster (no se pudo leer el grupo) no se sabe: se devuelve true
+// para no callar el recordatorio por un error de lectura.
+function faltanPagos(mes, roster, archivoPagos) {
+  if (!roster || roster.length === 0) return true
+  return pagos.estadoMes(mes, roster, archivoPagos).faltan.length > 0
+}
+
 // construirMensaje es una función (grupo) => texto: el mensaje se arma
 // por grupo, para que la rotación de variantes sea por grupo.
 async function enviarATodos(sock, construirMensaje, config) {
@@ -137,7 +158,12 @@ function programarAvisos(sock, config) {
       if (estado.estaApagado()) return // Ronda 8: !apagar para todo, también los avisos
       const { evento, total, nombres } = asistencia.lista()
       if (evento.tipo !== 'entreno') return // por si el cron y el evento no coinciden
-      await enviarATodos(sockActual, (grupo) => mensajeRecordatorioEntreno(evento, total, nombres, grupo), config)
+      // Ronda 9: si el coach canceló el entreno (!cancelar), no se avisa.
+      if (cambios.estaCancelado(evento.clave)) return
+      // Ronda 9: si cambió la hora (!cambio), el aviso anuncia la nueva.
+      const hora = cambios.horaPara(evento.clave) || evento.hora
+      const eventoAviso = { ...evento, hora }
+      await enviarATodos(sockActual, (grupo) => mensajeRecordatorioEntreno(eventoAviso, total, nombres, grupo), config)
     }, { timezone: config.zonaHoraria })
   }
 
@@ -149,11 +175,52 @@ function programarAvisos(sock, config) {
       if (estado.estaApagado()) return // Ronda 8: !apagar para todo, también los avisos
       const { evento, total, nombres } = asistencia.lista()
       if (evento.tipo !== 'juego') return
+      // Ronda 9: si el coach canceló el juego (!cancelar), no se avisa.
+      if (cambios.estaCancelado(evento.clave)) return
       await enviarATodos(sockActual, (grupo) => mensajeRecordatorioJuego(evento, total, nombres, grupo), config)
     }, { timezone: config.zonaHoraria })
   }
 
-  console.log('Avisos programados: entreno', config.recordatorioEntreno, '| juego', config.recordatorioJuego, '| zona', config.zonaHoraria)
+  // Ronda 9 — mensualidad ($500). Día 1 del mes a las 9 am: siempre.
+  // Día 15 a las 9 am: solo si todavía falta alguien por pagar.
+  if (cron.validate(config.recordatorioMensualidad)) {
+    cron.schedule(config.recordatorioMensualidad, async () => {
+      if (!sockActual) return
+      if (estado.estaApagado()) return
+      const mes = pagos.mesActual()
+      await enviarATodos(sockActual, (grupo) => mensajeRecordatorioMensualidad(mes, grupo), config)
+    }, { timezone: config.zonaHoraria })
+  } else {
+    console.error('Aviso de mensualidad: la hora en config no es válida:', config.recordatorioMensualidad)
+  }
+
+  if (cron.validate(config.recordatorioMensualidad15)) {
+    cron.schedule(config.recordatorioMensualidad15, async () => {
+      if (!sockActual) return
+      if (estado.estaApagado()) return
+      const mes = pagos.mesActual()
+      const grupo = gruposDestino(config)[0]
+      let roster = null
+      if (grupo) {
+        try {
+          const meta = await sockActual.groupMetadata(grupo)
+          if (meta && Array.isArray(meta.participants)) {
+            const nombres = asistencia.nombresPorTelefono()
+            roster = meta.participants.map((p) => {
+              const id = typeof p === 'string' ? p : p.id
+              return { telefono: id, nombre: nombres[asistencia.telefonoClave(id)] || id.split('@')[0] }
+            })
+          }
+        } catch { /* sin roster no se sabe: se manda igual */ }
+      }
+      if (!faltanPagos(mes, roster)) return
+      await enviarATodos(sockActual, (g) => mensajeRecordatorioMensualidad15(mes, g), config)
+    }, { timezone: config.zonaHoraria })
+  } else {
+    console.error('Aviso de mensualidad día 15: la hora en config no es válida:', config.recordatorioMensualidad15)
+  }
+
+  console.log('Avisos programados: entreno', config.recordatorioEntreno, '| juego', config.recordatorioJuego, '| mensualidad', config.recordatorioMensualidad, '| zona', config.zonaHoraria)
 }
 
-module.exports = { cargarGrupos, registrarGrupo, gruposDestino, textoConfirmados, mensajeRecordatorioEntreno, mensajeRecordatorioJuego, mensajeRecordatorioProximo, programarAvisos }
+module.exports = { cargarGrupos, registrarGrupo, gruposDestino, textoConfirmados, mensajeRecordatorioEntreno, mensajeRecordatorioJuego, mensajeRecordatorioProximo, mensajeRecordatorioMensualidad, mensajeRecordatorioMensualidad15, faltanPagos, programarAvisos }

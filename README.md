@@ -146,6 +146,48 @@ breve y con contexto: si ya dijo "voy", un acuse cálido; si pregunta
 algo, solo esa respuesta; si saluda, un saludo corto. Vale en el grupo
 y en privado cuando se reactive.
 
+## Ronda 9 (25 nov 2026): !ayuda, cancelaciones, doble jornada, cierre, mensualidad, resumen y marcadores
+
+- **!ayuda** — lista los 19 comandos del coach en palabras sencillas.
+  También sale cuando el coach escribe un comando que no existe.
+- **!cancelar entreno / !cancelar juego** — el bot avisa en el grupo
+  que se cancela y ya no manda sus recordatorios (el de las 13:00 del
+  entreno, o los de 12 h / 2 h / 30 min del partido). Los cambios se
+  guardan en `data/cambios.json` (tampoco se sube al repo). Si el
+  comando viene ambiguo, el bot pide que lo aclaren, no inventa nada.
+- **!cambio entreno 4:00 / !cambio juego 2:00** — avisa la hora nueva
+  en el grupo; el aviso de las 13:00 de ese día anuncia la hora nueva,
+  y si cambia la hora de un juego se vuelven a armar sus recordatorios.
+- **Doble jornada** — si el coach anuncia dos juegos el mismo día
+  ("doble jornada también el domingo a las 1:00 y 2:00. Hechiceras vs
+  StarsB, Hechiceras vs Centrlas"), el bot guarda los dos, con sus
+  recordatorios para cada uno, y la asistencia va por juego: "voy" sin
+  más va al próximo, "voy al de las 2" o "voy al segundo" va a ese; si
+  no se entiende a cuál, el bot pregunta en una línea.
+- **!cierre** — la lista final de confirmados del próximo evento con
+  su conteo ("Perfecto, para hoy van 18: ..."). Se puede pedir de
+  nuevo y se actualiza; los voy/no voy tardíos siguen entrando.
+- **!faltan** — compara la lista de participantes del grupo con la
+  asistencia del próximo evento y dice quiénes no han confirmado
+  (nombre si se conoce, número si no), con su conteo. Sin regañar.
+- **Mensualidad** — el día 1 de cada mes el bot recuerda en el grupo
+  la mensualidad de $500; el día 15, si falta alguien por pagar,
+  manda un segundo recordatorio suave. **!pagado Juan** (o un número)
+  marca quién pagó ese mes en `data/pagos.json`; **!pagos** dice
+  quiénes pagaron y quiénes faltan.
+- **!resumen** — la semana (lun–dom): cada entreno con su conteo, el
+  juego y el próximo evento. Los eventos pasados se archivan en
+  `data/historial.json` (tampoco se sube al repo). Los nombres de
+  quienes más faltaron solo se dan en privado; en el grupo el resumen
+  lleva solo conteos, sin señalar a nadie.
+- **!marcador ganamos 45-38 vs StarsB** — guarda el resultado en
+  `data/marcadores.json` y lo anuncia en el grupo en tono del coach
+  (para derrota, con sus palabras: "El marcador no nos favoreció, nos
+  faltó tiempo, nada más"). Acepta "ganamos/perdimos/empatamos
+  45-38", con o sin rival; si no se entiende, pide el formato en una
+  línea, no inventa el marcador. **!temporada** — el récord: ganados,
+  perdidos y empatados.
+
 ## Comandos del coach (desde su propio teléfono)
 
 El coach escribe en el grupo desde el número del equipo. Esos mensajes
@@ -169,6 +211,20 @@ se mete.
   y manda avisos. En los demás grupos ya no contesta ni manda avisos.
   Para cambiarlo, el coach manda `!grupo` en otro grupo.
 - **!grupos** — Lista los grupos que el bot conoce y cuál es el elegido.
+- **!ayuda** — Lista los 19 comandos en palabras sencillas.
+- **!cancelar entreno / !cancelar juego** — Avisa en el grupo que el
+  entreno o el partido se cancela y ya no manda sus recordatorios.
+- **!cambio entreno 4:00 / !cambio juego 2:00** — Cambia la hora del
+  entreno o del juego y avisa en el grupo.
+- **!cierre** — Lista final de confirmados del próximo evento.
+- **!faltan** — Quiénes del grupo no han confirmado el próximo evento.
+- **!pagado Juan** — Marca que Juan pagó la mensualidad de este mes.
+- **!pagos** — Quiénes pagaron la mensualidad y quiénes faltan.
+- **!resumen** — La semana: conteos por entreno, el juego y lo que
+  sigue (en privado incluye a quienes más faltaron).
+- **!marcador ganamos 45-38 vs StarsB** — Guarda el resultado y lo
+  anuncia en el grupo.
+- **!temporada** — Ganados, perdidos y empatados de la temporada.
 
 **Si el bot no responde:** revisa en este orden: 1) ¿la compu o el
 servidor donde corre sigue prendido? 2) ¿el coach puso !pausa o

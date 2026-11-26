@@ -114,14 +114,8 @@ function fechaValida(y, m, d) {
 // "a las 1:00", "a la 1", "13:00", "a las 3 pm", "a las 8 am".
 // Sin am/pm: los partidos son de día, así que 7–12 es de la mañana y
 // 1–6 es de la tarde (la 1 es la 1 pm, no la 1 am).
-function resolverHora(limpio) {
-  const m = limpio.match(/a\s+las?\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\s*m|p\s*m)?/)
-    || limpio.match(/\b(\d{1,2}):(\d{2})\b/)
-  if (!m) return null
-  let h = Number(m[1])
-  const min = Number(m[2] || 0)
+function convertirHora(h, min, marca) {
   if (h < 0 || h > 23 || min > 59) return null
-  const marca = (m[3] || '').replace(/\s+/g, '')
   if (marca === 'pm' && h < 12) h += 12
   if (marca === 'am' && h === 12) h = 0
   if (!marca) {
@@ -131,33 +125,90 @@ function resolverHora(limpio) {
   return { h, min }
 }
 
+function resolverHora(limpio) {
+  const m = limpio.match(/a\s+las?\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\s*m|p\s*m)?/)
+    || limpio.match(/\b(\d{1,2}):(\d{2})\b/)
+  if (!m) return null
+  return convertirHora(Number(m[1]), Number(m[2] || 0), (m[3] || '').replace(/\s+/g, ''))
+}
+
+// Ronda 9 — doble jornada: TODAS las horas del anuncio, en orden.
+// "a las 1:00 y 2:00" son dos juegos; "a las 1:00" es uno. El "y 2:00"
+// sin "a las" también cuenta: es la segunda hora de la misma frase.
+function extraerHoras(limpio) {
+  const horas = []
+  const re = /(?:a\s+las?\s+|y\s+(?:las?\s+)?)(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\s*m|p\s*m)?/g
+  let m
+  while ((m = re.exec(limpio)) !== null) {
+    const h = convertirHora(Number(m[1]), Number(m[2] || 0), (m[3] || '').replace(/\s+/g, ''))
+    if (h) horas.push(h)
+  }
+  if (horas.length === 0) {
+    const solo = limpio.match(/\b(\d{1,2}):(\d{2})\b/)
+    if (solo) {
+      const h = convertirHora(Number(solo[1]), Number(solo[2]), '')
+      if (h) horas.push(h)
+    }
+  }
+  return horas
+}
+
 // El rival, del texto original (para conservar las mayúsculas):
 // "vs Rezball" o "contra los Halcones". Máximo 3 palabras y se corta
 // en el primer signo o en palabras de día/hora.
 function extraerRival(texto) {
-  const m = texto.match(/\bvs\.?\s+(.+)/i) || texto.match(/\bcontra\s+(.+)/i)
-  if (!m) return null
-  let resto = m[1]
-  const corte = resto.search(/[.,!\n]|a\s+las?\s+\d|\b(hoy|manana|domingo|lunes|martes|miercoles|jueves|viernes|sabado|el\s+\d)/i)
-  if (corte >= 0) resto = resto.slice(0, corte)
-  const rival = resto.trim().split(/\s+/).slice(0, 3).join(' ').trim()
-  return rival || null
+  const lista = extraerRivales(texto)
+  return lista.length ? lista[0] : null
+}
+
+// Ronda 9 — doble jornada: TODOS los rivales del anuncio, en orden.
+// "Hechiceras vs StarsB, Hechiceras vs Centrlas" son dos rivales, y
+// van emparejados con las horas en el mismo orden (1:00 ↔ StarsB,
+// 2:00 ↔ Centrlas). Si hay más horas que rivales, el resto queda sin
+// rival: no se inventa ninguno.
+function extraerRivales(texto) {
+  const rivales = []
+  const re = /\b(?:vs\.?|contra)\s+([^.,!\n]+)/gi
+  let m
+  while ((m = re.exec(texto)) !== null) {
+    let resto = m[1]
+    const corte = resto.search(/[.,!\n]|a\s+las?\s+\d|\b(hoy|manana|domingo|lunes|martes|miercoles|jueves|viernes|sabado|el\s+\d)/i)
+    if (corte >= 0) resto = resto.slice(0, corte)
+    const rival = resto.trim().split(/\s+/).slice(0, 3).join(' ').trim()
+    if (rival) rivales.push(rival)
+  }
+  return rivales
 }
 
 // ¿Este mensaje avisa un partido? Tiene que hablar de un partido y
 // traer día y hora. Si no, null (el bot se calla, como siempre).
 // Devuelve { fecha, rival } con fecha en hora absoluta.
 function parsearAnuncio(texto, ahora = new Date()) {
-  if (typeof texto !== 'string' || !texto.trim()) return null
+  const juegos = parsearAnuncios(texto, ahora)
+  return juegos.length ? juegos[0] : null
+}
+
+// Ronda 9 — doble jornada: TODOS los juegos del anuncio, en orden.
+// Devuelve [{ fecha, rival }] (vacío si no es un anuncio). La fecha
+// es la misma para todos: el día del anuncio con cada hora.
+// "doble jornada también el domingo a las 1:00 y 2:00. Hechiceras vs
+// StarsB, Hechiceras vs Centrlas" son dos juegos ese domingo.
+function parsearAnuncios(texto, ahora = new Date()) {
+  if (typeof texto !== 'string' || !texto.trim()) return []
   const limpio = normalizar(texto)
-  if (!/jugamos|partido|juego|\bvs\b|contra/.test(limpio)) return null
+  if (!/jugamos|partido|juego|jornada|\bvs\b|contra/.test(limpio)) return []
   const dia = resolverDia(limpio, ahora)
-  if (!dia) return null
-  const hora = resolverHora(limpio)
-  if (!hora) return null
-  const fecha = fechaMexico(dia.y, dia.m, dia.d, hora.h, hora.min)
-  if (fecha.getTime() <= ahora.getTime()) return null
-  return { fecha, rival: extraerRival(texto) }
+  if (!dia) return []
+  const horas = extraerHoras(limpio)
+  if (horas.length === 0) return []
+  const rivales = extraerRivales(texto)
+  const juegos = []
+  for (let i = 0; i < horas.length; i++) {
+    const fecha = fechaMexico(dia.y, dia.m, dia.d, horas[i].h, horas[i].min)
+    if (fecha.getTime() <= ahora.getTime()) continue
+    juegos.push({ fecha, rival: rivales[i] || null })
+  }
+  return juegos
 }
 
 // El de 12 h nunca sale de noche (10 pm–8 am): se mueve a las 8 am
@@ -207,22 +258,40 @@ function etiquetaFecha(fecha) {
 }
 
 // --- Persistencia (data/partido.json, nunca se sube al repo) ---
+// Ronda 9: el archivo guarda TODOS los juegos anunciados:
+// { juegos: [{ fechaISO, rival, avisos: [...] }] }.
+// Los archivos viejos de un solo juego ({ fechaISO, avisos }) se leen
+// igual: se convierten a un juego en la lista.
 
-function cargar(archivo = ARCHIVO) {
+function cargarJuegos(archivo = ARCHIVO) {
   try {
     const d = JSON.parse(fs.readFileSync(archivo, 'utf8'))
-    if (!d || typeof d.fechaISO !== 'string' || !Array.isArray(d.avisos)) return null
-    return d
+    if (!d || typeof d !== 'object') return []
+    if (Array.isArray(d.juegos)) return d.juegos.filter((j) => j && typeof j.fechaISO === 'string' && Array.isArray(j.avisos))
+    if (typeof d.fechaISO === 'string' && Array.isArray(d.avisos)) return [d]
+    return []
   } catch {
-    return null
+    return []
   }
 }
 
-function guardar(juego, archivo = ARCHIVO) {
+function guardarJuegos(juegos, archivo = ARCHIVO) {
   fs.mkdirSync(path.dirname(archivo), { recursive: true })
   const tmp = `${archivo}.tmp`
-  fs.writeFileSync(tmp, JSON.stringify(juego, null, 2) + '\n')
+  fs.writeFileSync(tmp, JSON.stringify({ juegos }, null, 2) + '\n')
   fs.renameSync(tmp, archivo)
+  return juegos
+}
+
+// El primer juego guardado (o null). Se mantiene por compatibilidad:
+// el código viejo y algunas pruebas leen el partido así.
+function cargar(archivo = ARCHIVO) {
+  const juegos = cargarJuegos(archivo)
+  return juegos.length ? juegos[0] : null
+}
+
+function guardar(juego, archivo = ARCHIVO) {
+  guardarJuegos([juego], archivo)
   return juego
 }
 
@@ -235,17 +304,81 @@ function limpiar(archivo = ARCHIVO) {
   }
 }
 
-// Guarda un partido anunciado y sus recordatorios. El nuevo anuncio
-// reemplaza al anterior.
+// Clave de día de un juego ("juego-2026-11-22"), en hora de México.
+function claveDia(fecha) {
+  const p = partesMexico(fecha)
+  return `juego-${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`
+}
+
+// Los juegos de un día (fecha en hora absoluta), ordenados por hora.
+function juegosDelDia(fecha, archivo = ARCHIVO) {
+  const clave = claveDia(fecha)
+  return cargarJuegos(archivo)
+    .filter((j) => claveDia(new Date(j.fechaISO)) === clave)
+    .sort((a, b) => new Date(a.fechaISO) - new Date(b.fechaISO))
+}
+
+// Los juegos que todavía no empiezan, ordenados por fecha.
+function juegosFuturos(ahora = new Date(), archivo = ARCHIVO) {
+  return cargarJuegos(archivo)
+    .filter((j) => new Date(j.fechaISO).getTime() > ahora.getTime())
+    .sort((a, b) => new Date(a.fechaISO) - new Date(b.fechaISO))
+}
+
+// Guarda los partidos anunciados y sus recordatorios. Un anuncio nuevo
+// reemplaza los juegos de ESE día (si el coach corrige la hora o el
+// rival); los de otros días se quedan. Devuelve el primer juego nuevo.
 function anunciar(texto, ahora = new Date(), archivo = ARCHIVO) {
-  const p = parsearAnuncio(texto, ahora)
-  if (!p) return null
-  const juego = {
-    fechaISO: p.fecha.toISOString(),
-    rival: p.rival,
-    avisos: horariosRecordatorio(p.fecha).map((r) => ({ tipo: r.tipo, enISO: r.en.toISOString(), enviado: false })),
-  }
-  guardar(juego, archivo)
+  const juegos = anunciarJuegos(texto, ahora, archivo)
+  return juegos.length ? juegos[0] : null
+}
+
+// Como anunciar, pero devuelve TODOS los juegos nuevos del anuncio
+// (doble jornada: dos juegos el mismo día).
+function anunciarJuegos(texto, ahora = new Date(), archivo = ARCHIVO) {
+  const juegos = parsearAnuncios(texto, ahora)
+  if (juegos.length === 0) return []
+  const nuevos = juegos.map((j) => ({
+    fechaISO: j.fecha.toISOString(),
+    rival: j.rival,
+    avisos: horariosRecordatorio(j.fecha).map((r) => ({ tipo: r.tipo, enISO: r.en.toISOString(), enviado: false })),
+  }))
+  const dia = claveDia(new Date(nuevos[0].fechaISO))
+  const guardados = cargarJuegos(archivo).filter((j) => claveDia(new Date(j.fechaISO)) !== dia)
+  guardarJuegos([...guardados, ...nuevos], archivo)
+  return nuevos
+}
+
+// Quita el próximo juego que todavía no empieza (para !cancelar juego).
+// Devuelve el juego quitado o null si no había ninguno.
+function cancelarProximoJuego(ahora = new Date(), archivo = ARCHIVO) {
+  const juegos = cargarJuegos(archivo)
+  const futuros = juegos
+    .filter((j) => new Date(j.fechaISO).getTime() > ahora.getTime())
+    .sort((a, b) => new Date(a.fechaISO) - new Date(b.fechaISO))
+  if (futuros.length === 0) return null
+  const quitar = futuros[0]
+  guardarJuegos(juegos.filter((j) => j !== quitar), archivo)
+  return quitar
+}
+
+// Cambia la hora del próximo juego (para !cambio juego). Misma fecha,
+// hora nueva; los recordatorios se vuelven a calcular. Devuelve el
+// juego actualizado o null si no había ninguno.
+function cambiarHoraJuego(h, min, ahora = new Date(), archivo = ARCHIVO) {
+  const juegos = cargarJuegos(archivo)
+  const futuros = juegos
+    .filter((j) => new Date(j.fechaISO).getTime() > ahora.getTime())
+    .sort((a, b) => new Date(a.fechaISO) - new Date(b.fechaISO))
+  if (futuros.length === 0) return null
+  const juego = futuros[0]
+  const f = new Date(juego.fechaISO)
+  const p = partesMexico(f)
+  const fecha = fechaMexico(p.y, p.m, p.d, h, min)
+  if (fecha.getTime() <= ahora.getTime()) return null
+  juego.fechaISO = fecha.toISOString()
+  juego.avisos = horariosRecordatorio(fecha).map((r) => ({ tipo: r.tipo, enISO: r.en.toISOString(), enviado: false }))
+  guardarJuegos(juegos, archivo)
   return juego
 }
 
@@ -273,43 +406,129 @@ function mensajeRecordatorioPartido(juego, aviso, total, nombres = [], chatId, a
 // Lo que el bot le contesta al coach cuando entendió el anuncio, para
 // que vea qué juego registró y a qué hora saldrá cada recordatorio.
 function mensajeConfirmacion(juego) {
-  const fecha = new Date(juego.fechaISO)
-  const p = partesMexico(fecha)
-  const horaTxt = formatearHora(p.hora, p.minuto)
-  const rivalTxt = juego.rival ? ` vs ${juego.rival}` : ''
-  const lineas = juego.avisos.map((a) => {
-    const en = new Date(a.enISO)
-    const pe = partesMexico(en)
-    const dia = new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', weekday: 'long' }).format(new Date(Date.UTC(pe.y, pe.m - 1, pe.d)))
-    return `• ${TEXTO_AVISO[a.tipo]}: ${dia} ${formatearHora(pe.hora, pe.minuto)}`
-  })
-  return `Perfecto, coach. Ya quedó el juego el ${etiquetaFecha(fecha)} a las ${horaTxt}${rivalTxt}.\n\nLes avisaré:\n${lineas.join('\n')}`
+  return mensajeConfirmacionJuegos([juego])
 }
 
-// Para las respuestas de asistencia: si hay un partido anunciado para
-// la fecha de este evento, se muestra con su hora y su rival;
+// Ronda 9 — doble jornada: confirma todos los juegos del anuncio.
+// Con uno solo sale igual que antes; con dos, agrupa los recordatorios
+// por juego para que se entienda.
+function mensajeConfirmacionJuegos(juegos) {
+  if (!juegos || juegos.length === 0) return ''
+  if (juegos.length === 1) {
+    const juego = juegos[0]
+    const fecha = new Date(juego.fechaISO)
+    const p = partesMexico(fecha)
+    const horaTxt = formatearHora(p.hora, p.minuto)
+    const rivalTxt = juego.rival ? ` vs ${juego.rival}` : ''
+    const lineas = juego.avisos.map((a) => {
+      const en = new Date(a.enISO)
+      const pe = partesMexico(en)
+      const dia = new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', weekday: 'long' }).format(new Date(Date.UTC(pe.y, pe.m - 1, pe.d)))
+      return `• ${TEXTO_AVISO[a.tipo]}: ${dia} ${formatearHora(pe.hora, pe.minuto)}`
+    })
+    return `Perfecto, coach. Ya quedó el juego el ${etiquetaFecha(fecha)} a las ${horaTxt}${rivalTxt}.\n\nLes avisaré:\n${lineas.join('\n')}`
+  }
+  const fecha = new Date(juegos[0].fechaISO)
+  const listaJuegos = juegos.map((j) => {
+    const p = partesMexico(new Date(j.fechaISO))
+    return `• ${formatearHora(p.hora, p.minuto)}${j.rival ? ` vs ${j.rival}` : ''}`
+  }).join('\n')
+  const bloques = juegos.map((j) => {
+    const p = partesMexico(new Date(j.fechaISO))
+    const titulo = `${formatearHora(p.hora, p.minuto)}${j.rival ? ` vs ${j.rival}` : ''}`
+    const lineas = j.avisos.map((a) => {
+      const en = new Date(a.enISO)
+      const pe = partesMexico(en)
+      const dia = new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', weekday: 'long' }).format(new Date(Date.UTC(pe.y, pe.m - 1, pe.d)))
+      return `• ${TEXTO_AVISO[a.tipo]}: ${dia} ${formatearHora(pe.hora, pe.minuto)}`
+    }).join('\n')
+    return `${titulo}:\n${lineas}`
+  }).join('\n\n')
+  return `Perfecto, coach. Ya quedaron los juegos del ${etiquetaFecha(fecha)}:\n\n${listaJuegos}\n\nLes avisaré:\n${bloques}`
+}
+
+// El evento de asistencia de UN juego concreto (doble jornada): su
+// propia clave con la hora, para que "voy al de las 2" anote solo en
+// ese juego y no en el de la 1. El nombre ya trae la hora y el rival;
+// hora va en null para no repetirla en el texto.
+function eventoParaJuego(juego) {
+  const fecha = new Date(juego.fechaISO)
+  const p = partesMexico(fecha)
+  const clave = `${claveDia(fecha)}-${String(p.hora).padStart(2, '0')}${String(p.minuto).padStart(2, '0')}`
+  return {
+    tipo: 'juego',
+    clave,
+    nombre: `juego del ${etiquetaFecha(fecha)} a las ${formatearHora(p.hora, p.minuto)}${juego.rival ? ` vs ${juego.rival}` : ''}`,
+    hora: null,
+  }
+}
+
+// ¿A qué juego de la doble jornada se refiere el mensaje? "voy al de
+// las 2" o "voy al segundo" van a ese; "voy" solo no especifica nada
+// (devuelve null: va al próximo, el primero que falta). Si quiso
+// especificar y no coincide con ningún juego, 'ambiguo': el bot
+// pregunta en una línea en vez de anotar donde no es.
+function resolverJuegoObjetivo(limpio, juegos) {
+  if (!juegos || juegos.length <= 1) return null
+  if (/\bsegundo\b|\b2do\b|\bsegunda\b/.test(limpio)) return 1
+  if (/\btercer\b|\b3er\b|\btercera\b/.test(limpio)) return juegos.length >= 3 ? 2 : 'ambiguo'
+  if (/\bprimer\b|\bprimero\b|\b1er\b|\bprimera\b/.test(limpio)) return 0
+  const m = limpio.match(/(?:de\s+las?|a\s+las?|las?)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/)
+  if (m) {
+    let h = Number(m[1])
+    const min = Number(m[2] || 0)
+    const marca = m[3] || ''
+    if (marca === 'pm' && h < 12) h += 12
+    if (marca === 'am' && h === 12) h = 0
+    if (!marca && h >= 1 && h <= 6) h += 12
+    const idx = juegos.findIndex((j) => {
+      const p = partesMexico(new Date(j.fechaISO))
+      return p.hora === h && p.minuto === min
+    })
+    return idx >= 0 ? idx : 'ambiguo'
+  }
+  return null
+}
+
+// La pregunta cuando no se entendió a qué juego de la doble jornada
+// se refiere: una línea, con las horas, para que conteste con una.
+function preguntaJuego(juegos) {
+  const horas = juegos.map((j) => {
+    const p = partesMexico(new Date(j.fechaISO))
+    return formatearHora(p.hora, p.minuto)
+  })
+  return `¿Al juego de las ${horas.join(' o al de las ')}? Escríbeme "voy al de las ${horas[horas.length - 1]}", por ejemplo.`
+}
+
+// Para las respuestas de asistencia: si hay partidos anunciados para
+// la fecha de este evento, se muestran con su hora y su rival;
 // si no, el nombre normal del evento.
+// Ronda 9: con doble jornada se muestran los dos juegos.
 function textoEventoJuego(evento, archivo = ARCHIVO) {
   if (!evento || evento.tipo !== 'juego') return evento ? evento.nombre : ''
-  const juego = cargar(archivo)
-  if (!juego) return evento.nombre
-  const f = new Date(juego.fechaISO)
-  const p = partesMexico(f)
-  const clave = `juego-${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`
-  if (clave !== evento.clave) return evento.nombre
-  const rivalTxt = juego.rival ? ` vs ${juego.rival}` : ''
-  return `${evento.nombre} a las ${formatearHora(p.hora, p.minuto)}${rivalTxt}`
+  const m = evento.clave.match(/^juego-(\d{4})-(\d{2})-(\d{2})/)
+  if (!m) return evento.nombre
+  const fecha = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12))
+  const juegos = juegosDelDia(fecha, archivo)
+  if (juegos.length === 0) return evento.nombre
+  const partes = juegos.map((j, i) => {
+    const p = partesMexico(new Date(j.fechaISO))
+    return `${i === 0 ? 'a las ' : ''}${formatearHora(p.hora, p.minuto)}${j.rival ? ` vs ${j.rival}` : ''}`
+  })
+  return `${evento.nombre} ${partes.join(' y ')}`
 }
 
 // --- Programación de los recordatorios ---
 
 let timers = []
 
-// Arma los recordatorios del partido guardado. Se llama al arrancar el
-// bot (para rearmar tras un reinicio) y cuando el coach anuncia un
-// partido nuevo. Devuelve cuántos quedaron armados.
-// Un recordatorio con hasta 30 min de retraso sale ahora mismo (por si
-// el bot estuvo apagado); si pasó hace más, se salta.
+// Arma los recordatorios de los partidos guardados. Se llama al
+// arrancar el bot (para rearmar tras un reinicio) y cuando el coach
+// anuncia un partido nuevo. Devuelve cuántos quedaron armados.
+// Ronda 9: arma los de TODOS los juegos (doble jornada: cada juego
+// con sus recordatorios). Un recordatorio con hasta 30 min de retraso
+// sale ahora mismo (por si el bot estuvo apagado); si pasó hace más,
+// se salta.
 function programarRecordatorios(sock, grupoId, opciones = {}) {
   for (const t of timers) clearTimeout(t)
   timers = []
@@ -317,52 +536,74 @@ function programarRecordatorios(sock, grupoId, opciones = {}) {
   const ahora = opciones.ahora || new Date()
   const archivo = opciones.archivo || ARCHIVO
   const archivoAsistencia = opciones.archivoAsistencia
-  const juego = cargar(archivo)
-  if (!juego) return 0
-  const fechaJuego = new Date(juego.fechaISO)
-  if (fechaJuego.getTime() <= ahora.getTime()) {
-    limpiar(archivo)
+  const juegos = cargarJuegos(archivo).filter((j) => new Date(j.fechaISO).getTime() > ahora.getTime())
+  if (juegos.length === 0) {
+    // Nada que armar: si quedaba un archivo viejo con juegos pasados,
+    // se limpia para no rearmarlo en cada arranque.
+    const guardados = cargarJuegos(archivo)
+    if (guardados.length > 0) limpiar(archivo)
     return 0
   }
   let armados = 0
-  for (const aviso of juego.avisos) {
-    if (aviso.enviado) continue
-    const en = new Date(aviso.enISO)
-    let demora = en.getTime() - ahora.getTime()
-    if (demora < -30 * 60 * 1000) {
-      aviso.enviado = true
-      continue
-    }
-    if (demora < 0) demora = 0
-    timers.push(setTimeout(async () => {
-      try {
-        // Ronda 8: si el bot está apagado (!apagar), el recordatorio no
-        // sale. Se marca como enviado igual: el momento ya pasó.
-        if (!estado.estaApagado(opciones.archivoEstado)) {
-          const { total, nombres } = asistencia.lista(fechaJuego, archivoAsistencia)
-          await sock.sendMessage(grupoId, { text: mensajeRecordatorioPartido(juego, aviso, total, nombres, grupoId, opciones.archivoVariantes) })
-        }
-      } catch (err) {
-        console.error('No se pudo mandar el recordatorio del partido:', err.message)
+  for (const juego of juegos) {
+    const fechaJuego = new Date(juego.fechaISO)
+    for (const aviso of juego.avisos) {
+      if (aviso.enviado) continue
+      const en = new Date(aviso.enISO)
+      let demora = en.getTime() - ahora.getTime()
+      if (demora < -30 * 60 * 1000) {
+        aviso.enviado = true
+        continue
       }
-      aviso.enviado = true
-      guardar(juego, archivo)
-    }, demora))
-    armados++
+      if (demora < 0) demora = 0
+      timers.push(setTimeout(async () => {
+        try {
+          // Ronda 8: si el bot está apagado (!apagar), el recordatorio no
+          // sale. Se marca como enviado igual: el momento ya pasó.
+          if (!estado.estaApagado(opciones.archivoEstado)) {
+            // Ronda 9 — doble jornada: los confirmados son los de ESTE
+            // juego (su propia lista), no los del día en general.
+            const delDia = juegos.filter((g) => claveDia(new Date(g.fechaISO)) === claveDia(fechaJuego))
+            const eventoFijo = delDia.length > 1 ? eventoParaJuego(juego) : null
+            const { total, nombres } = asistencia.lista(fechaJuego, archivoAsistencia, eventoFijo)
+            await sock.sendMessage(grupoId, { text: mensajeRecordatorioPartido(juego, aviso, total, nombres, grupoId, opciones.archivoVariantes) })
+          }
+        } catch (err) {
+          console.error('No se pudo mandar el recordatorio del partido:', err.message)
+        }
+        aviso.enviado = true
+        guardarJuegos(juegos, archivo)
+      }, demora))
+      armados++
+    }
   }
-  guardar(juego, archivo)
+  guardarJuegos(juegos, archivo)
   return armados
 }
 
 module.exports = {
   parsearAnuncio,
+  parsearAnuncios,
+  extraerRival,
+  extraerRivales,
   horariosRecordatorio,
   anunciar,
+  anunciarJuegos,
   cargar,
+  cargarJuegos,
   guardar,
+  guardarJuegos,
   limpiar,
+  cancelarProximoJuego,
+  cambiarHoraJuego,
+  juegosDelDia,
+  juegosFuturos,
+  eventoParaJuego,
+  resolverJuegoObjetivo,
+  preguntaJuego,
   programarRecordatorios,
   mensajeRecordatorioPartido,
   mensajeConfirmacion,
+  mensajeConfirmacionJuegos,
   textoEventoJuego,
 }

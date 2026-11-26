@@ -19,6 +19,10 @@ const S = require('./saludo')
 const CE = require('./categorias')
 const GE = require('./grupoelegido')
 const PJ = require('./partido')
+const CB = require('./cambios')
+const PG = require('./pagos')
+const MC = require('./marcadores')
+const H = require('./historial')
 const config = require('./config')
 const cron = require('node-cron')
 
@@ -775,6 +779,315 @@ async function main() {
   check(textos8b.every((t) => !ROBOT.test(t) && !/[🏀🤖]/.test(t)), 'textos 8b: sin frases de sistema ni emojis en FAQ, bienvenida y categoría')
   check(HORARIO.includes('Claro') && COSTOS.includes('Claro') && INSCRIPCION.includes('Claro'), 'FAQ 8b: horario, costos e inscripción con entrada cálida')
   check(HORARIO.includes('Entrenamientos') && COSTOS.includes('Mensualidad') && COSTOS.includes('Por clase'), 'FAQ 8b: la entrada cálida no quita los datos')
+
+  // 13. Ronda 9: !ayuda, !cancelar/!cambio, doble jornada, !cierre/!faltan,
+  // mensualidad, !resumen, !marcador/!temporada.
+  // 13a. !ayuda: los 19 comandos, en palabras sencillas.
+  const comandosAyuda = ['!pausa', '!activa', '!apagar', '!encender', '!estado', '!info', '!recordatorio', '!grupo', '!grupos', '!cancelar', '!cambio', '!cierre', '!faltan', '!pagado', '!pagos', '!resumen', '!marcador', '!temporada', '!ayuda']
+  check(comandosAyuda.every((c) => C.AYUDA.includes(c)), 'ayuda: trae los 19 comandos')
+  check(!/estimado socio/i.test(C.AYUDA) && !/🏀|🤖/.test(C.AYUDA), 'ayuda: sin tono formal ni emojis')
+  const sock9 = { enviados: [], sendMessage: async (chatId, m) => { sock9.enviados.push(m.text) }, groupMetadata: async (id) => ({ subject: id === '111@g.us' ? 'Hechiceros' : 'Selectivo', participants: [{ id: '5215511111111@s.whatsapp.net' }, { id: '5215522222222@s.whatsapp.net' }] }) }
+  const rAyuda = await C.manejarComando('!ayuda', sock9, '111@g.us', {})
+  check(rAyuda.includes('!cancelar entreno') && rAyuda.includes('!marcador'), '!ayuda: el comando devuelve la lista')
+  const rAyuda2 = await C.manejarComando('!nose', sock9, '111@g.us', {})
+  check(rAyuda2.includes('!ayuda') && rAyuda2.includes('!temporada'), 'ayuda: comando desconocido devuelve la lista')
+
+  // 13b. cambios.js: horas, cancelaciones y cambios de hora.
+  check(CB.parsearHora('4:00') && CB.parsearHora('4:00').texto === '4:00 pm' && CB.parsearHora('4:00').h === 16, 'cambio: 4:00 -> 4:00 pm')
+  check(CB.parsearHora('4') && CB.parsearHora('4').h === 16, 'cambio: 4 -> 4:00 pm')
+  check(CB.parsearHora('10') && CB.parsearHora('10').h === 10, 'cambio: 10 -> 10:00 am')
+  check(CB.parsearHora('8 pm') && CB.parsearHora('8 pm').h === 20, 'cambio: 8 pm -> 20:00')
+  check(CB.parsearHora('sin hora') === null, 'cambio: sin hora -> null')
+  const tmpCB = path.join(tmpDir, 'cambios.json')
+  check(CB.cancelar('entreno-2026-11-10', 'entreno', tmpCB) === true, 'cancelar: la primera vez sí')
+  check(CB.cancelar('entreno-2026-11-10', 'entreno', tmpCB) === false, 'cancelar: dos veces no duplica')
+  check(CB.estaCancelado('entreno-2026-11-10', tmpCB) === true, 'cancelar: queda marcado')
+  check(CB.estaCancelado('entreno-2026-11-11', tmpCB) === false, 'cancelar: otro día no')
+  check(CB.guardarHora('entreno-2026-11-10', '4:00 pm', tmpCB) === '4:00 pm', 'cambio: se guarda la hora nueva')
+  check(CB.horaPara('entreno-2026-11-10', tmpCB) === '4:00 pm', 'cambio: se lee la hora nueva')
+  check(CB.horaPara('entreno-2026-11-11', tmpCB) === null, 'cambio: sin cambio no hay hora')
+  check(!fs.existsSync(`${tmpCB}.tmp`), 'cambios: escritura atómica, sin temporal')
+
+  // 13c. !cancelar y !cambio (coach).
+  const tmpCB9 = path.join(tmpDir, 'cambios-9.json')
+  const tmpPJ9c = path.join(tmpDir, 'partido-9c.json')
+  const opc9c = { ahora: martes5c, archivoCambios: tmpCB9, archivoPartido: tmpPJ9c, archivoAsistencia: tmpA }
+  let r9c = await C.manejarComando('!cancelar', sock9, '111@g.us', opc9c)
+  check(r9c.includes('¿qué cancelo'), '!cancelar solo: pide aclarar qué se cancela')
+  r9c = await C.manejarComando('!cancelar entreno', sock9, '111@g.us', opc9c)
+  check(r9c.includes('se cancela') && r9c.includes('martes, 10 de noviembre') && r9c.includes('miércoles, 11 de noviembre'), '!cancelar entreno: avisa y dice el siguiente')
+  check(CB.estaCancelado('entreno-2026-11-10', tmpCB9) === true, '!cancelar entreno: queda guardado')
+  r9c = await C.manejarComando('!cancelar entreno', sock9, '111@g.us', opc9c)
+  check(r9c.includes('ya estaba cancelado'), '!cancelar entreno dos veces: avisa que ya estaba')
+  r9c = await C.manejarComando('!cancelar juego', sock9, '111@g.us', { ...opc9c, ahora: miercoles })
+  check(r9c.includes('se cancela') && r9c.includes('domingo, 22 de noviembre') && r9c.includes('lunes, 23 de noviembre'), '!cancelar juego: avisa y dice el siguiente entreno')
+  check(CB.estaCancelado('juego-2026-11-22', tmpCB9) === true, '!cancelar juego: queda guardado')
+  // !cancelar juego con partido anunciado: lo quita y ya no se arma nada.
+  const tmpPJ9c2 = path.join(tmpDir, 'partido-9c2.json')
+  const tmpCB9c2 = path.join(tmpDir, 'cambios-9c2.json')
+  PJ.anunciar('jugamos el domingo a las 1:00 Hechiceros vs Rezball', miercoles, tmpPJ9c2)
+  check(PJ.cargarJuegos(tmpPJ9c2).length === 1, '!cancelar juego: hay un partido anunciado')
+  r9c = await C.manejarComando('!cancelar juego', sock9, '111@g.us', { ...opc9c, ahora: miercoles, archivoPartido: tmpPJ9c2, archivoCambios: tmpCB9c2 })
+  check(PJ.cargarJuegos(tmpPJ9c2).length === 0, '!cancelar juego: el partido anunciado se quita')
+  check(PJ.programarRecordatorios(sock9, '111@g.us', { archivo: tmpPJ9c2, ahora: miercoles }) === 0, '!cancelar juego: ya no se arma ningún recordatorio')
+  // !cambio
+  const tmpCB9b = path.join(tmpDir, 'cambios-9b.json')
+  const opc9cb = { ahora: martes5c, archivoCambios: tmpCB9b, archivoPartido: tmpPJ9c }
+  r9c = await C.manejarComando('!cambio', sock9, '111@g.us', opc9cb)
+  check(r9c.includes('¿qué cambio'), '!cambio solo: pide aclarar qué cambia')
+  r9c = await C.manejarComando('!cambio entreno', sock9, '111@g.us', opc9cb)
+  check(r9c.includes('¿a qué hora'), '!cambio sin hora: pide la hora')
+  r9c = await C.manejarComando('!cambio entreno 4:00', sock9, '111@g.us', opc9cb)
+  check(r9c.includes('4:00 pm') && r9c.includes('3:30 a 5:30 pm'), '!cambio entreno: avisa la hora nueva y la vieja')
+  check(CB.horaPara('entreno-2026-11-10', tmpCB9b) === '4:00 pm', '!cambio entreno: la hora nueva queda guardada')
+  // El aviso de las 13:00 anuncia la hora nueva.
+  const evCambio = { nombre: 'entreno del martes, 10 de noviembre', hora: CB.horaPara('entreno-2026-11-10', tmpCB9b) || '3:30 a 5:30 pm' }
+  const avisoCambio = V.mensajeRecordatorioEntreno(evCambio, 0, [], '111@g.us', path.join(tmpDir, 'variantes-9c.json'))
+  check(avisoCambio.includes('4:00 pm'), 'aviso 13:00: con el cambio anuncia la hora nueva')
+  // mensajeProximo también usa la hora nueva.
+  check(A.mensajeProximo(martes5c, tmpA, tmpCB9b).includes('4:00 pm'), 'próximo: con el cambio dice la hora nueva')
+  // !cambio juego con partido anunciado: cambia la hora y rearma.
+  const tmpPJ9c3 = path.join(tmpDir, 'partido-9c3.json')
+  PJ.anunciar('jugamos el domingo a las 1:00 Hechiceros vs Rezball', miercoles, tmpPJ9c3)
+  r9c = await C.manejarComando('!cambio juego 2:00', sock9, '111@g.us', { ...opc9cb, ahora: miercoles, archivoPartido: tmpPJ9c3 })
+  check(r9c.includes('1:00 pm') && r9c.includes('2:00 pm'), '!cambio juego: avisa la hora vieja y la nueva')
+  check(PJ.cargar(tmpPJ9c3).fechaISO === '2026-11-22T20:00:00.000Z', '!cambio juego: el partido queda a las 2:00 pm')
+  r9c = await C.manejarComando('!cambio juego 3:00', sock9, '111@g.us', { ...opc9cb, ahora: miercoles, archivoPartido: path.join(tmpDir, 'partido-9c-vacio.json') })
+  check(r9c.includes('no hay ningún juego anunciado'), '!cambio juego sin partido: avisa que no hay nada que cambiar')
+
+  // 13d. Doble jornada: el ejemplo real del coach (domingo 1:00 y 2:00,
+  // Hechiceras vs StarsB y Hechiceras vs Centrlas).
+  const doble = 'Buenas tardes a todas. Espero se encuentren bien, tenemos doble jornada también el domingo a las 1:00 y 2:00. Hechiceras vs StarsB, Hechiceras vs Centrlas. Confirmar asistencia'
+  const dj = PJ.parsearAnuncios(doble, miercoles)
+  check(dj.length === 2, 'doble jornada: son dos juegos')
+  check(dj[0].fecha.toISOString() === '2026-11-22T19:00:00.000Z' && dj[0].rival === 'StarsB', 'doble jornada: primero domingo 13:00 vs StarsB')
+  check(dj[1].fecha.toISOString() === '2026-11-22T20:00:00.000Z' && dj[1].rival === 'Centrlas', 'doble jornada: segundo domingo 14:00 vs Centrlas')
+  check(PJ.parsearAnuncio(doble, miercoles).fecha.toISOString() === '2026-11-22T19:00:00.000Z', 'doble jornada: parsearAnuncio sigue devolviendo el primero')
+  const tmpPJ9d = path.join(tmpDir, 'partido-9d.json')
+  const djGuardados = PJ.anunciarJuegos(doble, miercoles, tmpPJ9d)
+  check(djGuardados.length === 2 && PJ.cargarJuegos(tmpPJ9d).length === 2, 'doble jornada: se guardan los dos juegos')
+  check(djGuardados[0].avisos.length === 3 && djGuardados[1].avisos.length === 3, 'doble jornada: cada juego con sus 3 recordatorios')
+  const evDoble = { tipo: 'juego', clave: 'juego-2026-11-22', nombre: 'juego del domingo, 22 de noviembre' }
+  check(PJ.textoEventoJuego(evDoble, tmpPJ9d) === 'juego del domingo, 22 de noviembre a las 1:00 pm vs StarsB y 2:00 pm vs Centrlas', 'doble jornada: el evento muestra los dos juegos')
+  const confDoble = PJ.mensajeConfirmacionJuegos(djGuardados)
+  check(confDoble.includes('StarsB') && confDoble.includes('Centrlas') && confDoble.includes('1:00 pm') && confDoble.includes('2:00 pm'), 'doble jornada: la confirmación trae los dos juegos')
+  check(PJ.programarRecordatorios(sock9, '111@g.us', { archivo: tmpPJ9d, ahora: miercoles }) === 6, 'doble jornada: se arman 6 recordatorios (3 por juego)')
+  // ¿A qué juego? "voy al de las 2", "voy al segundo", "voy", "voy al de las 3".
+  const juegosDoble = PJ.cargarJuegos(tmpPJ9d)
+  check(PJ.resolverJuegoObjetivo(norm('voy al de las 2'), juegosDoble) === 1, 'doble jornada: voy al de las 2 -> el segundo')
+  check(PJ.resolverJuegoObjetivo(norm('voy al segundo'), juegosDoble) === 1, 'doble jornada: voy al segundo -> el segundo')
+  check(PJ.resolverJuegoObjetivo(norm('voy al primero'), juegosDoble) === 0, 'doble jornada: voy al primero -> el primero')
+  check(PJ.resolverJuegoObjetivo(norm('voy'), juegosDoble) === null, 'doble jornada: voy solo no especifica -> el próximo')
+  check(PJ.resolverJuegoObjetivo(norm('voy al de las 3'), juegosDoble) === 'ambiguo', 'doble jornada: voy al de las 3 no existe -> ambiguo')
+  check(PJ.resolverJuegoObjetivo(norm('voy al de la 1'), juegosDoble) === 0, 'doble jornada: voy al de la 1 -> el primero')
+  const pregDoble = PJ.preguntaJuego(juegosDoble)
+  check(pregDoble.includes('1:00 pm') && pregDoble.includes('2:00 pm'), 'doble jornada: la pregunta trae las dos horas')
+  // Cada juego con su propia lista de asistencia.
+  const tmpA9d = path.join(tmpDir, 'asistencia-9d.json')
+  const evJ1 = PJ.eventoParaJuego(juegosDoble[0])
+  const evJ2 = PJ.eventoParaJuego(juegosDoble[1])
+  check(evJ1.clave === 'juego-2026-11-22-1300' && evJ2.clave === 'juego-2026-11-22-1400', 'doble jornada: cada juego con su propia clave')
+  check(evJ1.nombre.includes('1:00 pm') && evJ1.nombre.includes('StarsB'), 'doble jornada: el evento del juego trae hora y rival')
+  A.confirmar('5215511111111@s.whatsapp.net', 'Mich', miercoles, tmpA9d, 'juego', evJ1)
+  A.confirmar('5215522222222@s.whatsapp.net', 'Luis', miercoles, tmpA9d, 'juego', evJ2)
+  check(A.lista(miercoles, tmpA9d, evJ1).nombres.join() === 'Mich', 'doble jornada: lista del primer juego solo Mich')
+  check(A.lista(miercoles, tmpA9d, evJ2).nombres.join() === 'Luis', 'doble jornada: lista del segundo juego solo Luis')
+  // Re-anunciar el mismo domingo reemplaza los dos juegos.
+  PJ.anunciarJuegos('jugamos el domingo a las 3:00 Hechiceros vs Halcones', miercoles, tmpPJ9d)
+  check(PJ.cargarJuegos(tmpPJ9d).length === 1 && PJ.cargarJuegos(tmpPJ9d)[0].rival === 'Halcones', 'doble jornada: un anuncio nuevo el mismo día reemplaza los dos')
+  // Un anuncio de otro día no borra el de este domingo.
+  PJ.anunciarJuegos('jugamos el domingo a las 1:00 Hechiceros vs StarsB', miercoles, tmpPJ9d)
+  PJ.anunciarJuegos('jugamos el 29 a las 1:00 Hechiceros vs Tigres', miercoles, tmpPJ9d)
+  check(PJ.cargarJuegos(tmpPJ9d).length === 2, 'doble jornada: el anuncio de otro domingo no borra el primero')
+  // Compatibilidad: un archivo viejo de un solo juego se lee igual.
+  const tmpPJ9v = path.join(tmpDir, 'partido-9v.json')
+  PJ.guardar({ fechaISO: '2026-11-22T19:00:00.000Z', rival: 'Rezball', avisos: [{ tipo: '30m', enISO: '2026-11-22T18:30:00.000Z', enviado: false }] }, tmpPJ9v)
+  check(PJ.cargar(tmpPJ9v).rival === 'Rezball' && PJ.cargarJuegos(tmpPJ9v).length === 1, 'partido: archivo viejo de un juego se lee igual')
+
+  // 13e. !cierre y !faltan.
+  const tmpA9e = path.join(tmpDir, 'asistencia-9e.json')
+  A.confirmar('5215511111111@s.whatsapp.net', 'Mich', martes5c, tmpA9e)
+  A.confirmar('5215522222222@s.whatsapp.net', 'Luis', martes5c, tmpA9e)
+  const tmpV9e = path.join(tmpDir, 'variantes-9e.json')
+  const opc9e = { ahora: martes5c, archivoAsistencia: tmpA9e, archivoVariantes: tmpV9e }
+  let r9e = await C.manejarComando('!cierre', sock9, '111@g.us', opc9e)
+  check(r9e.includes('van 2') && r9e.includes('Mich') && r9e.includes('Luis'), '!cierre: lista final con conteo y nombres')
+  const tmpA9e0 = path.join(tmpDir, 'asistencia-9e0.json')
+  r9e = await C.manejarComando('!cierre', sock9, '111@g.us', { ...opc9e, archivoAsistencia: tmpA9e0 })
+  check(r9e.includes('todavía nadie confirma'), '!cierre vacío: avisa que nadie confirma')
+  // !faltan con metadata del grupo: Luis confirmó antes en otro evento
+  // (su nombre se resuelve), el tercero nunca (sale su número) y el
+  // coach no se cuenta.
+  const tmpA9f = path.join(tmpDir, 'asistencia-9f.json')
+  A.confirmar('5215522222222@s.whatsapp.net', 'Luis', new Date('2026-11-09T10:00:00-06:00'), tmpA9f)
+  A.confirmar('5215511111111@s.whatsapp.net', 'Mich', martes5c, tmpA9f)
+  const sock9f = {
+    enviados: [],
+    sendMessage: async (chatId, m) => { sock9f.enviados.push(m.text) },
+    user: { id: '5215657383923@s.whatsapp.net' },
+    groupMetadata: async (id) => ({
+      subject: 'Hechiceros',
+      participants: [
+        { id: '5215511111111@s.whatsapp.net' },
+        { id: '5215522222222@s.whatsapp.net' },
+        { id: '5215533333333@s.whatsapp.net' },
+        { id: '5215657383923@s.whatsapp.net' },
+      ],
+    }),
+  }
+  r9e = await C.manejarComando('!faltan', sock9f, '111@g.us', { ahora: martes5c, archivoAsistencia: tmpA9f })
+  check(r9e.includes('Todavía no confirman 2') && r9e.includes('Luis') && r9e.includes('5215533333333'), '!faltan: los que faltan, con nombre si se conoce y número si no')
+  check(!r9e.includes('5215657383923'), '!faltan: el coach no se cuenta')
+  check(!r9e.includes('Mich'), '!faltan: quien ya confirmó no sale')
+  // !faltan en privado sin grupo elegido: pide mandarlo en el grupo.
+  r9e = await C.manejarComando('!faltan', sock9f, '5215511111111@s.whatsapp.net', { ahora: martes5c, archivoAsistencia: tmpA9f, archivoGrupoElegido: path.join(tmpDir, 'grupo-elegido-vacio.json') })
+  check(r9e.includes('dentro del grupo'), '!faltan en privado sin grupo: pide mandarlo en el grupo')
+
+  // 13f. Mensualidad: !pagado, !pagos y los recordatorios.
+  check(PG.MENSUALIDAD === 500, 'pagos: la mensualidad es $500')
+  check(PG.mesActual(new Date('2026-11-10T10:00:00-06:00')) === '2026-11', 'pagos: mes actual 2026-11')
+  check(PG.etiquetaMes('2026-11') === 'noviembre de 2026', 'pagos: etiqueta noviembre de 2026')
+  const tmpPG = path.join(tmpDir, 'pagos.json')
+  const tmpA9p = path.join(tmpDir, 'asistencia-9p.json')
+  A.confirmar('5215522222222@s.whatsapp.net', 'Luis', martes5c, tmpA9p)
+  let pg = PG.marcarPagado('Juan', martes5c, tmpPG, tmpA9p)
+  check(pg.estado === 'nuevo' && pg.nombre === 'Juan' && pg.mes === '2026-11', 'pagado: marca por nombre')
+  pg = PG.marcarPagado('Juan', martes5c, tmpPG, tmpA9p)
+  check(pg.estado === 'ya', 'pagado: dos veces no duplica')
+  pg = PG.marcarPagado('5215522222222', martes5c, tmpPG, tmpA9p)
+  check(pg.estado === 'nuevo' && pg.nombre === 'Luis', 'pagado: por número resuelve el nombre')
+  check(PG.pagadosDe('2026-11', tmpPG).length === 2, 'pagos: dos pagados este mes')
+  check(PG.pagadosDe('2026-10', tmpPG).length === 0, 'pagos: el mes pasado vacío')
+  const roster9p = [
+    { telefono: '5215511111111@s.whatsapp.net', nombre: 'Mich' },
+    { telefono: '5215522222222@s.whatsapp.net', nombre: 'Luis' },
+    { telefono: '5215533333333@s.whatsapp.net', nombre: 'Ana' },
+  ]
+  PG.marcarPagado('Mich', martes5c, tmpPG, tmpA9p)
+  const est9p = PG.estadoMes('2026-11', roster9p, tmpPG)
+  check(est9p.pagaron.join() === 'Mich,Luis' && est9p.faltan.join() === 'Ana', 'pagos: pagaron y faltan')
+  check(!fs.existsSync(`${tmpPG}.tmp`), 'pagos: escritura atómica, sin temporal')
+  const tmpV9p = path.join(tmpDir, 'variantes-9p.json')
+  const mMens = V.mensajeRecordatorioMensualidad('2026-11', '111@g.us', tmpV9p)
+  check(mMens.includes('$500') && mMens.includes('noviembre'), 'mensualidad día 1: recuerda los $500 del mes')
+  const mMens15 = V.mensajeRecordatorioMensualidad15('2026-11', '111@g.us', tmpV9p)
+  check(mMens15.includes('$500') && !mMens15.includes('Ana'), 'mensualidad día 15: suave, sin señalar a nadie')
+  check(V.faltanPagos('2026-11', roster9p, tmpPG) === true, 'mensualidad día 15: hay pendientes')
+  PG.marcarPagado('Ana', martes5c, tmpPG, tmpA9p)
+  check(V.faltanPagos('2026-11', roster9p, tmpPG) === false, 'mensualidad día 15: si todos pagaron, no hay recordatorio')
+  check(V.faltanPagos('2026-11', null, tmpPG) === true, 'mensualidad día 15: sin roster no se calla el recordatorio')
+  // !pagado y !pagos por el coach.
+  const tmpPG9 = path.join(tmpDir, 'pagos-9.json')
+  const opc9p = { ahora: martes5c, archivoPagos: tmpPG9, archivoAsistencia: tmpA9p }
+  r9e = await C.manejarComando('!pagado', sock9, '111@g.us', opc9p)
+  check(r9e.includes('¿a quién marco'), '!pagado solo: pide a quién')
+  r9e = await C.manejarComando('!pagado Juan', sock9, '111@g.us', opc9p)
+  check(r9e.includes('Juan') && r9e.includes('ya quedó marcado'), '!pagado Juan: lo marca')
+  r9e = await C.manejarComando('!pagado Juan', sock9, '111@g.us', opc9p)
+  check(r9e.includes('ya estaba marcado'), '!pagado Juan dos veces: avisa que ya estaba')
+  r9e = await C.manejarComando('!pagado 5215522222222', sock9, '111@g.us', opc9p)
+  check(r9e.includes('Luis') && r9e.includes('ya quedó marcado'), '!pagado por número: marca y resuelve el nombre')
+  r9e = await C.manejarComando('!pagos', sock9, '111@g.us', opc9p)
+  check(r9e.includes('Mensualidad de noviembre de 2026 ($500)') && r9e.includes('Pagaron (1)') && r9e.includes('Luis'), '!pagos: estado del mes con pagados')
+
+  // 13g. Historial y !resumen semanal.
+  const tmpA9h = path.join(tmpDir, 'asistencia-9h.json')
+  const tmpH9 = path.join(tmpDir, 'historial-9.json')
+  const lunes9 = new Date('2026-11-09T10:00:00-06:00')
+  A.confirmar('5215511111111@s.whatsapp.net', 'Mich', lunes9, tmpA9h)
+  A.confirmar('5215522222222@s.whatsapp.net', 'Luis', lunes9, tmpA9h)
+  A.confirmar('5215511111111@s.whatsapp.net', 'Mich', martes5c, tmpA9h)
+  A.confirmar('5215533333333@s.whatsapp.net', 'Ana', new Date('2026-11-15T10:00:00-06:00'), tmpA9h, 'juego')
+  A.confirmar('5215544444444@s.whatsapp.net', 'Pedro', new Date('2026-11-11T10:00:00-06:00'), tmpA9h)
+  check(A.archivarPasados(new Date('2026-11-11T10:00:00-06:00'), tmpA9h, tmpH9) === 2, 'historial: archiva lunes y martes, el domingo sigue')
+  check(A.archivarPasados(new Date('2026-11-11T10:00:00-06:00'), tmpA9h, tmpH9) === 0, 'historial: segunda vez no duplica')
+  check(A.cargarHistorial(tmpH9).length === 2, 'historial: dos eventos archivados')
+  check(A.cargar(tmpA9h)['juego-2026-11-15'].length === 1, 'historial: el juego del domingo sigue en asistencia')
+  const evSem = H.eventosSemana(new Date('2026-11-11T10:00:00-06:00'))
+  check(evSem.length === 6 && evSem[0].clave === 'entreno-2026-11-09' && evSem[5].clave === 'juego-2026-11-15', 'resumen: la semana es lun 9 a dom 15')
+  const roster9h = [
+    { telefono: '5215511111111@s.whatsapp.net', nombre: 'Mich' },
+    { telefono: '5215522222222@s.whatsapp.net', nombre: 'Luis' },
+    { telefono: '5215533333333@s.whatsapp.net', nombre: 'Ana' },
+    { telefono: '5215544444444@s.whatsapp.net', nombre: 'Pedro' },
+  ]
+  const res9h = H.resumenSemana(new Date('2026-11-11T10:00:00-06:00'), tmpA9h, tmpH9, roster9h)
+  const lin9h = Object.fromEntries(res9h.lineas.map((l) => [l.clave, l.total]))
+  check(lin9h['entreno-2026-11-09'] === 2 && lin9h['entreno-2026-11-10'] === 1 && lin9h['juego-2026-11-15'] === 1, 'resumen: conteos de lunes, martes y domingo')
+  check(res9h.faltantes.map((f) => `${f.nombre}(${f.faltas})`).join() === 'Ana(2),Pedro(2),Luis(1)', 'resumen: los que más faltaron, en orden')
+  const msgGrupo9h = H.mensajeResumen(res9h, false)
+  check(msgGrupo9h.includes('lunes 9: 2 fueron') && msgGrupo9h.includes('Próximo:') && !msgGrupo9h.includes('faltaron'), 'resumen en grupo: conteos y próximo, sin señalar a nadie')
+  const msgPriv9h = H.mensajeResumen(res9h, true)
+  check(msgPriv9h.includes('Los que más faltaron') && msgPriv9h.includes('Ana (2)'), 'resumen en privado: sí van los que más faltaron')
+  // !resumen por el coach: en el grupo y en privado.
+  const tmpGE9h = path.join(tmpDir, 'grupo-elegido-9h.json')
+  GE.guardar('111@g.us', tmpGE9h)
+  const sock9h = {
+    enviados: [],
+    sendMessage: async (chatId, m) => { sock9h.enviados.push(m.text) },
+    user: { id: '5215657383923@s.whatsapp.net' },
+    groupMetadata: async (id) => ({
+      subject: 'Hechiceros',
+      participants: [
+        { id: '5215511111111@s.whatsapp.net' },
+        { id: '5215522222222@s.whatsapp.net' },
+        { id: '5215533333333@s.whatsapp.net' },
+        { id: '5215544444444@s.whatsapp.net' },
+        { id: '5215657383923@s.whatsapp.net' },
+      ],
+    }),
+  }
+  const opc9h = { ahora: new Date('2026-11-11T10:00:00-06:00'), archivoAsistencia: tmpA9h, archivoHistorial: tmpH9, archivoGrupoElegido: tmpGE9h }
+  r9e = await C.manejarComando('!resumen', sock9h, '111@g.us', opc9h)
+  check(r9e.includes('Esta semana') && !r9e.includes('Los que más faltaron'), '!resumen en grupo: conteos sin faltantes')
+  r9e = await C.manejarComando('!resumen', sock9h, '5215511111111@s.whatsapp.net', opc9h)
+  check(r9e.includes('Los que más faltaron') && r9e.includes('Pedro (2)'), '!resumen en privado: con los que más faltaron')
+
+  // 13h. !marcador y !temporada.
+  let mcr = MC.parsearMarcador('ganamos 45-38 vs StarsB')
+  check(mcr && mcr.resultado === 'ganado' && mcr.nosotros === 45 && mcr.ellos === 38 && mcr.rival === 'StarsB', 'marcador: ganamos 45-38 vs StarsB')
+  mcr = MC.parsearMarcador('perdimos 30-40')
+  check(mcr && mcr.resultado === 'perdido' && mcr.nosotros === 30 && mcr.ellos === 40 && mcr.rival === null, 'marcador: perdimos 30-40 sin rival')
+  mcr = MC.parsearMarcador('empatamos 50-50 vs Centrlas')
+  check(mcr && mcr.resultado === 'empatado' && mcr.nosotros === 50 && mcr.ellos === 50, 'marcador: empatamos 50-50')
+  mcr = MC.parsearMarcador('45-38 vs StarsB')
+  check(mcr && mcr.resultado === 'ganado', 'marcador: sin palabra se deduce del marcador (45-38 gana)')
+  mcr = MC.parsearMarcador('38-45 vs StarsB')
+  check(mcr && mcr.resultado === 'perdido', 'marcador: sin palabra se deduce (38-45 pierde)')
+  mcr = MC.parsearMarcador('ganamos 45 a 38 vs StarsB')
+  check(mcr && mcr.nosotros === 45 && mcr.ellos === 38, 'marcador: 45 a 38 también vale')
+  check(MC.parsearMarcador('nos vemos el domingo') === null, 'marcador: sin números no inventa')
+  check(MC.parsearMarcador('') === null, 'marcador: vacío no inventa')
+  const tmpMC = path.join(tmpDir, 'marcadores.json')
+  MC.registrar({ resultado: 'ganado', nosotros: 45, ellos: 38, rival: 'StarsB' }, martes5c, tmpMC)
+  MC.registrar({ resultado: 'perdido', nosotros: 30, ellos: 40, rival: 'Halcones' }, martes5c, tmpMC)
+  MC.registrar({ resultado: 'empatado', nosotros: 50, ellos: 50, rival: null }, martes5c, tmpMC)
+  const temp9 = MC.temporada(tmpMC)
+  check(temp9.ganados === 1 && temp9.perdidos === 1 && temp9.empatados === 1 && temp9.total === 3, 'temporada: 1 ganado, 1 perdido, 1 empatado')
+  check(MC.mensajeResultado({ resultado: 'ganado', nosotros: 45, ellos: 38, rival: 'StarsB' }).includes('ganamos 45-38') && MC.mensajeResultado({ resultado: 'ganado', nosotros: 45, ellos: 38, rival: 'StarsB' }).includes('Excelente'), 'marcador: el anuncio de victoria es cálido')
+  check(MC.mensajeResultado({ resultado: 'perdido', nosotros: 30, ellos: 40, rival: 'Halcones' }).includes('El marcador no nos favoreció, nos faltó tiempo, nada más'), 'marcador: la derrota usa las palabras del coach')
+  check(MC.mensajeTemporada(tmpMC).includes('1 ganados, 1 perdidos y 1 empatados'), 'temporada: el récord en texto')
+  check(MC.mensajeTemporada(path.join(tmpDir, 'marcadores-vacio.json')).includes('Todavía no hay marcadores'), 'temporada vacía: avisa que no hay nada')
+  check(!fs.existsSync(`${tmpMC}.tmp`), 'marcadores: escritura atómica, sin temporal')
+  const tmpMC9 = path.join(tmpDir, 'marcadores-9.json')
+  r9e = await C.manejarComando('!marcador', sock9, '111@g.us', { ahora: martes5c, archivoMarcadores: tmpMC9 })
+  check(r9e.includes('pásame el marcador así'), '!marcador solo: pide el formato')
+  r9e = await C.manejarComando('!marcador ganamos 45-38 vs StarsB', sock9, '111@g.us', { ahora: martes5c, archivoMarcadores: tmpMC9 })
+  check(r9e.includes('ganamos 45-38 vs StarsB'), '!marcador: anuncia el resultado')
+  check(MC.cargar(tmpMC9).length === 1, '!marcador: queda guardado')
+  r9e = await C.manejarComando('!temporada', sock9, '111@g.us', { archivoMarcadores: tmpMC9 })
+  check(r9e.includes('1 ganados, 0 perdidos y 0 empatados'), '!temporada: el récord del coach')
+
+  // 13i. Regresiones Ronda 9: lo viejo sigue igual.
+  check(T.cuantas('cierre') === 3 && T.cuantas('eventoCancelado') === 3 && T.cuantas('avisoMensualidad') === 3 && T.cuantas('avisoMensualidad15') === 3, 'tono 9: 3 variantes por tipo nuevo')
+  const pDummy9 = { nombre: 'Mich', evento: 'entreno del martes', total: 2, lineas: '1. Mich', hora: '3:30 a 5:30 pm', confirmados: 'Van 2 confirmados: Mich, Luis', mes: 'noviembre' }
+  let sinEmoji9 = true
+  for (const tipo of ['cierre', 'eventoCancelado', 'avisoMensualidad', 'avisoMensualidad15']) {
+    const txt = T.rotar(tipo, pDummy9, 'prueba-9', path.join(tmpDir, 'variantes-9.json'))
+    if (/[🏀🤖]/.test(txt) || /estimado socio/i.test(txt)) sinEmoji9 = false
+  }
+  check(sinEmoji9, 'tono 9: las variantes nuevas sin emojis ni "Estimado socio"')
+  check(config.recordatorioMensualidad === '0 9 1 * *' && config.recordatorioMensualidad15 === '0 9 15 * *', 'config: crons de mensualidad día 1 y 15 a las 9 am')
 
   fs.rmSync(tmpDir, { recursive: true, force: true })
   console.log(fails === 0 ? `TODAS LAS PRUEBAS PASAN (${total}/${total})` : `${fails} FALLOS de ${total}`)

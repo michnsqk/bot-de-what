@@ -25,8 +25,30 @@
 
 const fs = require('fs')
 const path = require('path')
+const cambios = require('./cambios')
 
 const ARCHIVO = process.env.ASISTENCIA_ARCHIVO || path.join(__dirname, 'data', 'asistencia.json')
+const ARCHIVO_HISTORIAL = process.env.HISTORIAL_ARCHIVO || path.join(__dirname, 'data', 'historial.json')
+
+// Clave estable de un teléfono para comparar números: sin el sufijo de
+// WhatsApp, sin espacios, y en 10 dígitos (52 + 1 + 10 dígitos se reduce
+// a los 10). Así "5215512345678@s.whatsapp.net" y "5512345678" son el mismo.
+function telefonoClave(telefono) {
+  if (typeof telefono !== 'string') return ''
+  let d = telefono.replace(/\D/g, '')
+  if (d.startsWith('52')) d = d.slice(2)
+  if (d.length === 11 && d.startsWith('1')) d = d.slice(1)
+  return d
+}
+
+// Fecha de una clave de evento ("entreno-2026-11-10" o
+// "juego-2026-11-22-1300"): un Date al mediodía UTC de ese día, para
+// poder avanzar de día sin pelearse con la zona horaria.
+function fechaDeClave(clave) {
+  const m = typeof clave === 'string' && clave.match(/^\w+-(\d{4})-(\d{2})-(\d{2})/)
+  if (!m) return null
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12))
+}
 
 // Palabras que activan cada intención. Se revisan en este orden:
 // cancelar primero ("no voy" contiene "voy"), luego confirmar, luego lista.
@@ -155,9 +177,12 @@ function esPreguntaProximo(texto) {
 // El texto con el que el bot responde a "¿cuándo es el próximo evento?".
 // Tono del coach (Ronda 8, cálido en la Ronda 8b): corto, sin adornos,
 // y con contexto en vez de una orden.
-function mensajeProximo(ahora = new Date(), archivo = ARCHIVO) {
+// Ronda 9: si el coach cambió la hora de ese entreno (!cambio), se
+// anuncia la hora nueva, no la vieja (archivoCambios es opcional).
+function mensajeProximo(ahora = new Date(), archivo = ARCHIVO, archivoCambios) {
   const { evento, total } = lista(ahora, archivo)
-  return `El próximo es el ${evento.nombre}${evento.hora ? ` (${evento.hora})` : ''}.\n\nVan ${total} confirmados.\n\nSi vas, escríbeme "voy" y te anoto.`
+  const hora = cambios.horaPara(evento.clave, archivoCambios) || evento.hora
+  return `El próximo es el ${evento.nombre}${hora ? ` (${hora})` : ''}.\n\nVan ${total} confirmados.\n\nSi vas, escríbeme "voy" y te anoto.`
 }
 
 function armarEvento({ y, m, d }, tipo) {
@@ -196,11 +221,14 @@ function guardar(datos, archivo = ARCHIVO) {
 // tipo: null (el próximo evento), 'entreno' (el próximo entreno) o
 // 'juego' (el próximo juego). Así "voy al juego" anota para el domingo
 // aunque el próximo evento sea un entreno.
+// eventoFijo (Ronda 9): un evento ya resuelto (doble jornada: un juego
+// concreto de ese día, con su propia clave). Si viene, manda sobre tipo.
 // Devuelve { estado: 'nuevo' | 'ya', evento, total }.
-function confirmar(telefono, nombre, ahora = new Date(), archivo = ARCHIVO, tipo = null) {
-  const evento = tipo === 'juego' ? proximoJuego(ahora)
-    : tipo === 'entreno' ? proximoEntreno(ahora)
-    : proximoEvento(ahora)
+function confirmar(telefono, nombre, ahora = new Date(), archivo = ARCHIVO, tipo = null, eventoFijo = null) {
+  const evento = eventoFijo
+    || (tipo === 'juego' ? proximoJuego(ahora)
+      : tipo === 'entreno' ? proximoEntreno(ahora)
+      : proximoEvento(ahora))
   const datos = cargar(archivo)
   const lista = datos[evento.clave] || []
   if (lista.some((p) => p.telefono === telefono)) {
@@ -214,11 +242,13 @@ function confirmar(telefono, nombre, ahora = new Date(), archivo = ARCHIVO, tipo
 
 // Quita a una persona de la lista de un evento.
 // tipo: igual que en confirmar (null = el próximo evento).
+// eventoFijo (Ronda 9): un evento ya resuelto (doble jornada).
 // Devuelve { estado: 'quitado' | 'no-estaba', evento, total }.
-function cancelar(telefono, ahora = new Date(), archivo = ARCHIVO, tipo = null) {
-  const evento = tipo === 'juego' ? proximoJuego(ahora)
-    : tipo === 'entreno' ? proximoEntreno(ahora)
-    : proximoEvento(ahora)
+function cancelar(telefono, ahora = new Date(), archivo = ARCHIVO, tipo = null, eventoFijo = null) {
+  const evento = eventoFijo
+    || (tipo === 'juego' ? proximoJuego(ahora)
+      : tipo === 'entreno' ? proximoEntreno(ahora)
+      : proximoEvento(ahora))
   const datos = cargar(archivo)
   const lista = datos[evento.clave] || []
   const nueva = lista.filter((p) => p.telefono !== telefono)
@@ -240,4 +270,86 @@ function lista(ahora = new Date(), archivo = ARCHIVO, eventoFijo = null) {
   return { evento, nombres: personas.map((p) => p.nombre), total: personas.length }
 }
 
-module.exports = { detectarIntencion, eventoPedido, proximoEvento, proximoJuego, proximoEntreno, esPreguntaProximo, mensajeProximo, confirmar, cancelar, lista }
+// Como lista, pero con los teléfonos: la necesitan !faltan y !resumen
+// para comparar contra los participantes del grupo. Devuelve
+// { evento, personas: [{ telefono, nombre }], total }.
+function listaConTelefonos(ahora = new Date(), archivo = ARCHIVO, eventoFijo = null) {
+  const evento = eventoFijo || proximoEvento(ahora)
+  const datos = cargar(archivo)
+  const personas = datos[evento.clave] || []
+  return { evento, personas: personas.map((p) => ({ telefono: p.telefono, nombre: p.nombre })), total: personas.length }
+}
+
+// Nombre por teléfono, de todos los que alguna vez confirmaron algo:
+// sirve para ponerle nombre a un participante del grupo cuando el bot
+// solo conoce su número. Devuelve { claveTelefono: nombre }.
+function nombresPorTelefono(archivo = ARCHIVO) {
+  const datos = cargar(archivo)
+  const mapa = {}
+  for (const personas of Object.values(datos)) {
+    if (!Array.isArray(personas)) continue
+    for (const p of personas) {
+      if (p && p.telefono && p.nombre) mapa[telefonoClave(p.telefono)] = p.nombre
+    }
+  }
+  return mapa
+}
+
+// --- Historial (Ronda 9): lo que ya pasó se archiva ---
+
+function cargarHistorial(archivo = ARCHIVO_HISTORIAL) {
+  try {
+    const datos = JSON.parse(fs.readFileSync(archivo, 'utf8'))
+    return Array.isArray(datos) ? datos : []
+  } catch {
+    return []
+  }
+}
+
+function guardarHistorial(historial, archivo = ARCHIVO_HISTORIAL) {
+  fs.mkdirSync(path.dirname(archivo), { recursive: true })
+  const tmp = `${archivo}.tmp`
+  fs.writeFileSync(tmp, JSON.stringify(historial, null, 2) + '\n')
+  fs.renameSync(tmp, archivo)
+}
+
+// Mueve a data/historial.json las listas de los eventos que ya pasaron
+// y las quita de data/asistencia.json. Un entreno pasa cuando termina
+// (5:30 pm); un juego, al día siguiente. Devuelve cuántos archivó.
+// Se llama al arrancar el bot, con cada mensaje y antes de !resumen:
+// así el resumen semanal siempre ve el historial al día. No toca el
+// evento de hoy que todavía no termina.
+function archivarPasados(ahora = new Date(), archivo = ARCHIVO, archivoHistorial = ARCHIVO_HISTORIAL) {
+  const datos = cargar(archivo)
+  const historial = cargarHistorial(archivoHistorial)
+  const p = partesMexico(ahora)
+  const hoy = `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`
+  let movidos = 0
+  for (const clave of Object.keys(datos)) {
+    const m = clave.match(/^(entreno|juego)-(\d{4})-(\d{2})-(\d{2})/)
+    if (!m) continue
+    const fecha = `${m[2]}-${m[3]}-${m[4]}`
+    const pasado = fecha < hoy || (fecha === hoy && m[1] === 'entreno' && p.minutos >= 17 * 60 + 30)
+    if (!pasado) continue
+    if (!historial.some((h) => h.clave === clave)) {
+      const personas = Array.isArray(datos[clave]) ? datos[clave] : []
+      historial.push({
+        clave,
+        tipo: m[1],
+        fecha,
+        total: personas.length,
+        nombres: personas.map((x) => x.nombre),
+        telefonos: personas.map((x) => x.telefono),
+      })
+    }
+    delete datos[clave]
+    movidos++
+  }
+  if (movidos > 0) {
+    guardar(datos, archivo)
+    guardarHistorial(historial, archivoHistorial)
+  }
+  return movidos
+}
+
+module.exports = { detectarIntencion, eventoPedido, proximoEvento, proximoJuego, proximoEntreno, esPreguntaProximo, mensajeProximo, confirmar, cancelar, lista, listaConTelefonos, nombresPorTelefono, telefonoClave, fechaDeClave, cargar, cargarHistorial, guardarHistorial, archivarPasados }
