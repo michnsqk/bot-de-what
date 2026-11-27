@@ -51,11 +51,29 @@ function fechaDeClave(clave) {
 }
 
 // Palabras que activan cada intención. Se revisan en este orden:
-// cancelar primero ("no voy" contiene "voy"), luego confirmar, luego lista.
+// cancelar primero ("no voy" contiene "voy"), luego no_se ("no sé si voy"
+// contiene "voy"), luego confirmar, luego lista.
 const INTENCIONES = {
-  cancelar: ['no voy', 'no puedo', 'no asisto', 'me bajo', 'cancelo', 'no voy a ir'],
-  confirmar: ['confirmo', 'asisto', 'me apunto', 'apuntame'],
+  cancelar: ['no voy', 'no puedo', 'no asisto', 'me bajo', 'cancelo', 'no voy a ir', 'no alcanzo', 'no llego', 'hoy no voy', 'hoy no puedo', 'hoy paso'],
+  confirmar: ['confirmo', 'asisto', 'me apunto', 'apuntame', 'ahi estoy', 'ahi estare', 'cuento conmigo', 'presente', 'llego tarde', 'llego un poco tarde'],
   lista: ['lista', 'quienes van', 'quien va', 'cuantos van', 'asistencia'],
+}
+
+// ¿El mensaje indica duda ("no sé", "nose", "tal vez", "quizás", "depende", "al rato aviso")?
+// Evita falsos positivos como "no sé cuánto cuesta" o "no se preocupen".
+function esNoSe(texto) {
+  if (/\b(tal\s+vez|quizas?|en\s+duda|por\s+confirmar|no\s+estoy\s+segur[oa]|depende|al\s+rato\s+aviso|mas\s+tarde\s+confirmo|mas\s+tarde\s+aviso|aun\s+no\s+confirmo)\b/.test(texto)) return true
+  if (/\b(nose|no\s+se)\b/.test(texto)) {
+    if (/\bno\s+se\s+(puede|preocupen|olviden|como|donde|cuanto|que|cual|cuando|quien)\b/.test(texto)) return false
+    return true
+  }
+  return false
+}
+
+// ¿Avisó que llega tarde pero sí va? ("llego tarde", "llego a las 4")
+function esLlegoTarde(texto) {
+  if (/\bno\s+llego\b/.test(texto)) return false
+  return /\bllego\s+(tarde|un\s+poco\s+tarde|a\s+las\s+\d)/.test(texto)
 }
 
 // Detecta la intención en un texto ya normalizado (minúsculas, sin acentos).
@@ -63,6 +81,9 @@ function detectarIntencion(texto) {
   for (const clave of INTENCIONES.cancelar) {
     if (texto.includes(clave)) return 'cancelar'
   }
+  if (/^\s*hoy\s+no\s*$/.test(texto)) return 'cancelar'
+  if (esNoSe(texto)) return 'no_se'
+  if (esLlegoTarde(texto)) return 'confirmar'
   if (esConfirmar(texto)) return 'confirmar'
   for (const clave of INTENCIONES.confirmar) {
     if (texto.includes(clave)) return 'confirmar'
@@ -73,11 +94,12 @@ function detectarIntencion(texto) {
   return null
 }
 
-// ¿El mensaje confirma asistencia? "voy" solo, "yo voy", "voy al entreno".
+// ¿El mensaje confirma asistencia? "voy" solo, "yo voy", "voy al entreno", "yo si", "jalo".
 // "me voy de vacaciones" o "ya me voy" es irse, NO confirmar...
 // ...salvo "me voy al entreno/juego" o "me voy a entrenar": ir al evento
 // sí es confirmar.
 function esConfirmar(texto) {
+  if (/^\s*(yo\s+si|si\s+voy|jalo|va\s+que\s+va)\s*$/.test(texto)) return true
   if (!/\bvoy\b/.test(texto)) return false
   if (/me\s+voy\b/.test(texto)
     && !/me\s+voy\s+al\b/.test(texto)
@@ -182,7 +204,7 @@ function esPreguntaProximo(texto) {
 function mensajeProximo(ahora = new Date(), archivo = ARCHIVO, archivoCambios) {
   const { evento, total } = lista(ahora, archivo)
   const hora = cambios.horaPara(evento.clave, archivoCambios) || evento.hora
-  return `El próximo es el ${evento.nombre}${hora ? ` (${hora})` : ''}.\n\nVan ${total} confirmados.\n\nSi vas, escríbeme "voy" y te anoto.`
+  return `El próximo evento es el ${evento.nombre}${hora ? ` (${hora})` : ''}.\n\nHasta ahora van ${total} confirmados.\n\nPuedes responder con "voy", "no voy" o "no sé".`
 }
 
 function armarEvento({ y, m, d }, tipo) {
@@ -210,59 +232,87 @@ function cargar(archivo = ARCHIVO) {
 
 function guardar(datos, archivo = ARCHIVO) {
   fs.mkdirSync(path.dirname(archivo), { recursive: true })
-  // Escritura atómica: primero a un temporal y luego se renombra. Si el
-  // proceso muere a la mitad, el archivo original queda intacto.
   const tmp = `${archivo}.tmp`
   fs.writeFileSync(tmp, JSON.stringify(datos, null, 2) + '\n')
   fs.renameSync(tmp, archivo)
 }
 
-// Anota a una persona para un evento.
-// tipo: null (el próximo evento), 'entreno' (el próximo entreno) o
-// 'juego' (el próximo juego). Así "voy al juego" anota para el domingo
-// aunque el próximo evento sea un entreno.
-// eventoFijo (Ronda 9): un evento ya resuelto (doble jornada: un juego
-// concreto de ese día, con su propia clave). Si viene, manda sobre tipo.
-// Devuelve { estado: 'nuevo' | 'ya', evento, total }.
+function quitarDe(datos, clave, telefono) {
+  if (!Array.isArray(datos[clave])) return false
+  const antes = datos[clave].length
+  datos[clave] = datos[clave].filter((p) => p.telefono !== telefono)
+  return datos[clave].length !== antes
+}
+
+// Anota a una persona como "voy" para un evento y la quita de "no voy" / "no sé".
 function confirmar(telefono, nombre, ahora = new Date(), archivo = ARCHIVO, tipo = null, eventoFijo = null) {
   const evento = eventoFijo
     || (tipo === 'juego' ? proximoJuego(ahora)
       : tipo === 'entreno' ? proximoEntreno(ahora)
       : proximoEvento(ahora))
   const datos = cargar(archivo)
-  const lista = datos[evento.clave] || []
-  if (lista.some((p) => p.telefono === telefono)) {
-    return { estado: 'ya', evento, total: lista.length }
+  const listaVoy = datos[evento.clave] || []
+  const quitoOtro = quitarDe(datos, `novoy:${evento.clave}`, telefono) | quitarDe(datos, `nose:${evento.clave}`, telefono)
+  if (listaVoy.some((p) => p.telefono === telefono)) {
+    if (quitoOtro) guardar(datos, archivo)
+    return { estado: 'ya', evento, total: listaVoy.length }
   }
-  lista.push({ telefono, nombre })
-  datos[evento.clave] = lista
+  listaVoy.push({ telefono, nombre })
+  datos[evento.clave] = listaVoy
   guardar(datos, archivo)
-  return { estado: 'nuevo', evento, total: lista.length }
+  return { estado: 'nuevo', evento, total: listaVoy.length }
 }
 
-// Quita a una persona de la lista de un evento.
-// tipo: igual que en confirmar (null = el próximo evento).
-// eventoFijo (Ronda 9): un evento ya resuelto (doble jornada).
-// Devuelve { estado: 'quitado' | 'no-estaba', evento, total }.
-function cancelar(telefono, ahora = new Date(), archivo = ARCHIVO, tipo = null, eventoFijo = null) {
+// Quita a una persona de "voy" / "no sé" y, si se pasa nombre, la registra en "no voy".
+function cancelar(telefono, ahora = new Date(), archivo = ARCHIVO, tipo = null, eventoFijo = null, nombre = null) {
   const evento = eventoFijo
     || (tipo === 'juego' ? proximoJuego(ahora)
       : tipo === 'entreno' ? proximoEntreno(ahora)
       : proximoEvento(ahora))
   const datos = cargar(archivo)
-  const lista = datos[evento.clave] || []
-  const nueva = lista.filter((p) => p.telefono !== telefono)
-  if (nueva.length === lista.length) {
-    return { estado: 'no-estaba', evento, total: lista.length }
+  const listaVoy = datos[evento.clave] || []
+  const nueva = listaVoy.filter((p) => p.telefono !== telefono)
+  const estabaEnVoy = nueva.length !== listaVoy.length
+  const estabaEnNoSe = quitarDe(datos, `nose:${evento.clave}`, telefono)
+  let registradoNoVoy = false
+  if (nombre) {
+    const claveNoVoy = `novoy:${evento.clave}`
+    const listaNoVoy = datos[claveNoVoy] || []
+    if (!listaNoVoy.some((p) => p.telefono === telefono)) {
+      listaNoVoy.push({ telefono, nombre })
+      datos[claveNoVoy] = listaNoVoy
+      registradoNoVoy = true
+    }
+  }
+  if (!estabaEnVoy && !estabaEnNoSe && !registradoNoVoy) {
+    return { estado: 'no-estaba', registradoNoVoy: false, evento, total: listaVoy.length }
   }
   datos[evento.clave] = nueva
   guardar(datos, archivo)
-  return { estado: 'quitado', evento, total: nueva.length }
+  return { estado: estabaEnVoy ? 'quitado' : 'no-estaba', registradoNoVoy, evento, total: nueva.length }
 }
 
-// La lista de un evento. Devuelve { evento, nombres, total }.
-// Sin eventoFijo es el próximo evento; con eventoFijo ("lista del juego")
-// es ese evento.
+// Anota a una persona en "no sé" (en duda) y la quita de "voy" / "no voy".
+function marcarNoSe(telefono, nombre, ahora = new Date(), archivo = ARCHIVO, tipo = null, eventoFijo = null) {
+  const evento = eventoFijo
+    || (tipo === 'juego' ? proximoJuego(ahora)
+      : tipo === 'entreno' ? proximoEntreno(ahora)
+      : proximoEvento(ahora))
+  const datos = cargar(archivo)
+  const claveNoSe = `nose:${evento.clave}`
+  const listaNoSe = datos[claveNoSe] || []
+  const quitoOtro = quitarDe(datos, evento.clave, telefono) | quitarDe(datos, `novoy:${evento.clave}`, telefono)
+  if (listaNoSe.some((p) => p.telefono === telefono)) {
+    if (quitoOtro) guardar(datos, archivo)
+    return { estado: 'ya', evento, total: listaNoSe.length }
+  }
+  listaNoSe.push({ telefono, nombre })
+  datos[claveNoSe] = listaNoSe
+  guardar(datos, archivo)
+  return { estado: 'nuevo', evento, total: listaNoSe.length }
+}
+
+// La lista de confirmados ("voy") de un evento. Devuelve { evento, nombres, total }.
 function lista(ahora = new Date(), archivo = ARCHIVO, eventoFijo = null) {
   const evento = eventoFijo || proximoEvento(ahora)
   const datos = cargar(archivo)
@@ -270,9 +320,43 @@ function lista(ahora = new Date(), archivo = ARCHIVO, eventoFijo = null) {
   return { evento, nombres: personas.map((p) => p.nombre), total: personas.length }
 }
 
-// Como lista, pero con los teléfonos: la necesitan !faltan y !resumen
-// para comparar contra los participantes del grupo. Devuelve
-// { evento, personas: [{ telefono, nombre }], total }.
+// Lista completa con las 3 opciones: van, noVan y noSaben.
+function listaCompleta(ahora = new Date(), archivo = ARCHIVO, eventoFijo = null) {
+  const evento = eventoFijo || proximoEvento(ahora)
+  const datos = cargar(archivo)
+  const van = (datos[evento.clave] || []).map((p) => p.nombre)
+  const noVan = (datos[`novoy:${evento.clave}`] || []).map((p) => p.nombre)
+  const noSaben = (datos[`nose:${evento.clave}`] || []).map((p) => p.nombre)
+  return {
+    evento,
+    van,
+    noVan,
+    noSaben,
+    total: van.length,
+    totalNoVan: noVan.length,
+    totalNoSaben: noSaben.length,
+  }
+}
+
+// Formatea la lista completa (Van, No van, No saben) en tono amigable.
+function formatearListaCompleta(res, nombreEv) {
+  const bloques = []
+  if (res.total > 0) {
+    const lineasVan = res.van.map((n, i) => `${i + 1}. ${n}`).join('\n')
+    bloques.push(`Van (${res.total}):\n${lineasVan}`)
+  } else {
+    bloques.push('Van (0): nadie todavía')
+  }
+  if (res.totalNoVan > 0) {
+    bloques.push(`No van (${res.totalNoVan}):\n${res.noVan.map((n) => `• ${n}`).join('\n')}`)
+  }
+  if (res.totalNoSaben > 0) {
+    bloques.push(`No saben (${res.totalNoSaben}):\n${res.noSaben.map((n) => `• ${n}`).join('\n')}`)
+  }
+  return `Así va la lista para el ${nombreEv}:\n\n${bloques.join('\n\n')}`
+}
+
+// Como lista, pero con los teléfonos: la necesitan !faltan y !resumen.
 function listaConTelefonos(ahora = new Date(), archivo = ARCHIVO, eventoFijo = null) {
   const evento = eventoFijo || proximoEvento(ahora)
   const datos = cargar(archivo)
@@ -280,9 +364,6 @@ function listaConTelefonos(ahora = new Date(), archivo = ARCHIVO, eventoFijo = n
   return { evento, personas: personas.map((p) => ({ telefono: p.telefono, nombre: p.nombre })), total: personas.length }
 }
 
-// Nombre por teléfono, de todos los que alguna vez confirmaron algo:
-// sirve para ponerle nombre a un participante del grupo cuando el bot
-// solo conoce su número. Devuelve { claveTelefono: nombre }.
 function nombresPorTelefono(archivo = ARCHIVO) {
   const datos = cargar(archivo)
   const mapa = {}
@@ -313,12 +394,6 @@ function guardarHistorial(historial, archivo = ARCHIVO_HISTORIAL) {
   fs.renameSync(tmp, archivo)
 }
 
-// Mueve a data/historial.json las listas de los eventos que ya pasaron
-// y las quita de data/asistencia.json. Un entreno pasa cuando termina
-// (5:30 pm); un juego, al día siguiente. Devuelve cuántos archivó.
-// Se llama al arrancar el bot, con cada mensaje y antes de !resumen:
-// así el resumen semanal siempre ve el historial al día. No toca el
-// evento de hoy que todavía no termina.
 function archivarPasados(ahora = new Date(), archivo = ARCHIVO, archivoHistorial = ARCHIVO_HISTORIAL) {
   const datos = cargar(archivo)
   const historial = cargarHistorial(archivoHistorial)
@@ -343,6 +418,8 @@ function archivarPasados(ahora = new Date(), archivo = ARCHIVO, archivoHistorial
       })
     }
     delete datos[clave]
+    delete datos[`novoy:${clave}`]
+    delete datos[`nose:${clave}`]
     movidos++
   }
   if (movidos > 0) {
@@ -352,4 +429,27 @@ function archivarPasados(ahora = new Date(), archivo = ARCHIVO, archivoHistorial
   return movidos
 }
 
-module.exports = { detectarIntencion, eventoPedido, proximoEvento, proximoJuego, proximoEntreno, esPreguntaProximo, mensajeProximo, confirmar, cancelar, lista, listaConTelefonos, nombresPorTelefono, telefonoClave, fechaDeClave, cargar, cargarHistorial, guardarHistorial, archivarPasados }
+module.exports = {
+  detectarIntencion,
+  esLlegoTarde,
+  eventoPedido,
+  proximoEvento,
+  proximoJuego,
+  proximoEntreno,
+  esPreguntaProximo,
+  mensajeProximo,
+  confirmar,
+  cancelar,
+  marcarNoSe,
+  lista,
+  listaCompleta,
+  formatearListaCompleta,
+  listaConTelefonos,
+  nombresPorTelefono,
+  telefonoClave,
+  fechaDeClave,
+  cargar,
+  cargarHistorial,
+  guardarHistorial,
+  archivarPasados,
+}

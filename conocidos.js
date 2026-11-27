@@ -60,7 +60,7 @@ function marcarConocido(remitente, archivo = ARCHIVO) {
 // concreta se responde con esa respuesta, no con un saludo.
 function enLugarDeMenu(respuesta, yaLoConozco, chatId, archivoVariantes) {
   if (respuesta !== MENU || !yaLoConozco) return respuesta
-  return tono.rotar('saludo', {}, chatId, archivoVariantes)
+  return tono.rotar('saludoConocido', {}, chatId, archivoVariantes)
 }
 
 // Todos los números que ya escribieron (para armar la lista del equipo

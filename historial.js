@@ -123,16 +123,16 @@ function resumenSemana(ahora = new Date(), archivoAsistencia, archivoHistorial, 
 // lleva también los que más faltaron; en el grupo solo conteos.
 function mensajeResumen(resumen, enPrivado) {
   const lineas = resumen.lineas.map((l) => {
-    const verbo = l.pasado ? 'fueron' : 'van'
+    const verbo = l.pasado ? 'asistieron' : 'confirmados'
     return `• ${l.etiqueta}: ${l.total} ${verbo}`
   }).join('\n')
-  let texto = `Perfecto, coach. Esta semana:\n\n${lineas}\n\nPróximo: ${resumen.proximo.nombre}${resumen.proximo.hora ? ` (${resumen.proximo.hora})` : ''} — van ${resumen.proximo.total} confirmados.`
+  let texto = `Resumen semanal del equipo:\n\n${lineas}\n\nPróximo evento: ${resumen.proximo.nombre}${resumen.proximo.hora ? ` (${resumen.proximo.hora})` : ''} — ${resumen.proximo.total} confirmados.`
   if (enPrivado) {
     if (resumen.faltantes.length === 0) {
-      texto += '\n\nNadie faltó esta semana, excelente.'
+      texto += '\n\nNadie faltó esta semana.'
     } else {
       const lista = resumen.faltantes.map((f) => `• ${f.nombre} (${f.faltas})`).join('\n')
-      texto += `\n\nLos que más faltaron esta semana:\n${lista}`
+      texto += `\n\nQuienes tuvieron más faltas esta semana:\n${lista}`
     }
   }
   return texto

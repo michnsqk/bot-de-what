@@ -1,103 +1,191 @@
-// Tono del coach y rotación de variantes — Ronda 8 (25/11), afinado en
-// la Ronda 8b (25/11, pedido de Mich).
-// El coach Stephen Mercado llenó la plantilla plantilla-tono-coach-v2:
-// saluda "Hola, buenas tardes, espero se encuentren bien", acusa con
-// "Perfecto" / "Excelente", mensajes cortos y al grano (1-2 renglones),
-// CERO emojis, jamás tono formal ("Estimado socio").
-// Su queja era que el bot sonaba robótico: siempre el mismo texto
-// enlatado. Por eso cada mensaje recurrente tiene 3+ variantes y el
-// bot rota entre ellas: el mismo chat nunca recibe el texto idéntico
-// dos veces seguidas. La última variante usada por chat y tipo se
-// guarda en data/variantes.json (nunca se sube al repo).
-// Ronda 8b: las variantes ya no son acuses secos de sistema ("Perfecto,
-// ya te anoté"), sino frases cálidas de persona por WhatsApp, con
-// contexto ("Perfecto, ya te tenía anotado, nos vemos ahí"). Siguen
-// siendo cortas (1-2 renglones), con el vocabulario del coach y sin
-// emojis; y todas las variantes de un tipo dicen lo mismo en fondo
-// (mismos datos: nombres, horas, totales), solo cambia la forma.
+// Tono amigable de bot de WhatsApp y rotación de variantes — Ronda 11.
+// El bot se presenta honestamente como un bot de WhatsApp, pero con un
+// trato cálido, amable y natural (NUNCA seco, frío ni cortante como un
+// sistema burocrático). Cada tipo de mensaje tiene 3 variantes distintas
+// y el bot rota entre ellas para no repetir siempre lo mismo.
+// CERO emojis, sin tono formal ("Estimado socio").
 
 const fs = require('fs')
 const path = require('path')
 
 const ARCHIVO = process.env.VARIANTES_ARCHIVO || path.join(__dirname, 'data', 'variantes.json')
 
-// Cada variante es una función que recibe los datos del mensaje y
-// devuelve el texto. Todas las variantes de un tipo dicen lo mismo en
-// fondo (mismos datos: nombres, horas, totales), solo cambia la forma:
-// así ninguna respuesta pierde información al rotar.
 const VARIANTES = {
+  // Activación por el coach (!on / !activar / !activa / !encender).
+  activacion: [
+    () => 'Hola, ya estoy activo. Soy un bot de WhatsApp del equipo de básquetbol y con gusto te ayudo con esto:\n\n'
+      + '• Ver qué grupo entrena hoy (Grupo 1, 2 o 3)\n'
+      + '• Pasar lista de asistencia ("voy", "no voy", "no sé" o "lista")\n'
+      + '• Horarios de entrenamientos y partidos\n'
+      + '• Costos, ubicación de la cancha, qué llevar y categorías\n'
+      + '• Próximo entreno o juego\n\n'
+      + 'Cuando necesites algo, solo escríbeme aquí.',
+    () => 'Listo, ya estoy por aquí. Soy el bot de WhatsApp del equipo y en esto te puedo ayudar:\n\n'
+      + '• Consultar qué grupo entrena (Grupo 1, 2 o 3) y qué avisos dejó el coach\n'
+      + '• Anotar tu asistencia con "voy", "no voy" o "no sé", y revisar la "lista"\n'
+      + '• Revisar horarios, costos, cancha, inscripción y categorías\n'
+      + '• Saber cuándo es el próximo entreno o partido\n\n'
+      + 'Pregúntame lo que necesites.',
+    () => 'Hola, el coach ya me activó. Soy un bot de WhatsApp del equipo y puedo ayudarte con lo siguiente:\n\n'
+      + '• Saber qué grupo entrena hoy (Grupo 1, 2 o 3) y quiénes están convocados\n'
+      + '• Llevar la lista de "voy", "no voy" y "no sé"\n'
+      + '• Consultar horarios, costos, ubicación y qué llevar\n'
+      + '• Revisar próximos juegos e información general\n\n'
+      + 'Con gusto te respondo cuando gustes.',
+  ],
+  // Saludo / presentación general ("hola", "bot", "menu", "ayuda", "qué puedes hacer").
+  saludo: [
+    () => 'Hola, soy un bot de WhatsApp del equipo de básquetbol y con gusto te ayudo con esto:\n\n'
+      + '• Qué grupo entrena hoy (Grupo 1, 2 o 3)\n'
+      + '• Asistencia ("voy", "no voy", "no sé", "lista")\n'
+      + '• Horarios, costos, ubicación y qué llevar\n'
+      + '• Inscripción, categorías por edad y próximo partido\n\n'
+      + 'Dime en qué te puedo ayudar.',
+    () => 'Hola, qué tal. Soy el bot de WhatsApp del equipo y en esto puedo ayudarte:\n\n'
+      + '• Consultar qué grupo entrena (Grupo 1, 2 o 3)\n'
+      + '• Pasar lista con "voy", "no voy" o "no sé", o ver la "lista"\n'
+      + '• Revisar horarios, mensualidad, cancha y categorías\n'
+      + '• Ver cuándo es el próximo entreno o juego\n\n'
+      + 'Escríbeme tu duda y con gusto te respondo.',
+    () => 'Hola. Soy un bot de WhatsApp del equipo. Puedo echarte la mano con:\n\n'
+      + '• Saber qué grupo entrena (Grupo 1, 2 o 3)\n'
+      + '• Confirmar asistencia ("voy", "no voy", "no sé", "lista")\n'
+      + '• Horarios, costos, dirección e inscripción\n'
+      + '• Información del próximo evento o partido\n\n'
+      + '¿En qué te ayudo?',
+  ],
+  // Saludo corto para usuarios que ya escribieron antes (amigable, sin soltar todo el menú).
+  saludoConocido: [
+    () => 'Hola, por aquí anda el bot de WhatsApp del equipo. Si necesitas horarios, costos, pasar lista o saber qué grupo entrena, dime con confianza.',
+    () => 'Hola, qué tal. Soy el bot de WhatsApp del equipo; avísame si quieres confirmar asistencia o consultar algún dato.',
+    () => 'Hola de nuevo. Soy el bot de WhatsApp del equipo, con gusto te ayudo con la lista, el grupo que entrena o cualquier duda.',
+  ],
+  // Grupo de entrenamiento activo (Grupo 1, 2 o 3 — solo entrena un grupo).
+  grupoEntrenoActivo: [
+    (p) => `Hola, aviso del bot de WhatsApp: hoy le toca entrenar solo al Grupo ${p.numero}.\n\n${p.integrantesTxt}`,
+    (p) => `Listo, ya quedó actualizado: en esta sesión entrena únicamente el Grupo ${p.numero}.\n\n${p.integrantesTxt}`,
+    (p) => `Aviso del equipo: el coach indicó que solo entrena el Grupo ${p.numero}.\n\n${p.integrantesTxt}`,
+  ],
+  quienEntrena: [
+    (p) => `Hoy entrena únicamente el Grupo ${p.numero}.\n\n${p.integrantesTxt}`,
+    (p) => `El grupo asignado para entrenar es el Grupo ${p.numero} (solo entrena este grupo).\n\n${p.integrantesTxt}`,
+    (p) => `Para esta sesión le toca entrenar solo al Grupo ${p.numero}.\n\n${p.integrantesTxt}`,
+  ],
   voyNuevo: [
-    (p) => `Perfecto, ${p.nombre}. Ya te anoté para el ${p.evento}, nos vemos ahí. Van ${p.total}.`,
-    (p) => `Excelente, ${p.nombre}. Te anoté para el ${p.evento}, qué bueno que vas. Van ${p.total}.`,
-    (p) => `Listo, ${p.nombre}. Ya quedaste anotado para el ${p.evento}, ahí nos vemos. Van ${p.total}.`,
+    (p) => `Listo, ${p.nombre}, ya te anoté para el ${p.evento}. Con eso van ${p.total} confirmados.`,
+    (p) => `Anotado, ${p.nombre}. Ya quedaste en la lista del ${p.evento}, van ${p.total}.`,
+    (p) => `Perfecto, ${p.nombre}, ya te apunté para el ${p.evento}. Hasta ahora van ${p.total} confirmados.`,
   ],
   voyYa: [
-    (p) => `Perfecto, ${p.nombre}. Ya te tenía anotado para el ${p.evento}, nos vemos ahí.`,
-    (p) => `Excelente, ${p.nombre}. Ya estabas en la lista del ${p.evento}, no te preocupes.`,
-    (p) => `Tranquilo, ${p.nombre}. Ya te tenía anotado para el ${p.evento}, ahí nos vemos.`,
+    (p) => `Ya te tenía en la lista para el ${p.evento}, ${p.nombre}, todo listo.`,
+    (p) => `Sin problema, ${p.nombre}, ya estabas confirmado para el ${p.evento}.`,
+    (p) => `Ya apareces anotado en el ${p.evento}, ${p.nombre}.`,
   ],
   noVoy: [
-    (p) => `Perfecto, ${p.nombre}. Ya te quité de la lista del ${p.evento}, no pasa nada.`,
-    (p) => `Excelente, ${p.nombre}. Ya te saqué del ${p.evento}, nos vemos en el siguiente.`,
-    (p) => `Listo, ${p.nombre}. Ya no vas en el ${p.evento}, gracias por avisar.`,
+    (p) => `Entendido, ${p.nombre}, ya te pasé a los que no van al ${p.evento}. Gracias por avisar.`,
+    (p) => `Listo, ${p.nombre}, ya te quité de confirmados y te anoté como que no vas al ${p.evento}.`,
+    (p) => `Gracias por avisar, ${p.nombre}. Ya quedó actualizado que no vas al ${p.evento}.`,
+  ],
+  noVoyRegistrado: [
+    (p) => `Gracias por avisar, ${p.nombre}, ya anoté que no vas al ${p.evento}.`,
+    (p) => `Entendido, ${p.nombre}, te pongo en la lista de los que no van al ${p.evento}.`,
+    (p) => `Listo, ${p.nombre}, ya quedó registrado que no podrás ir al ${p.evento}.`,
   ],
   noEstaba: [
-    (p) => `Tranquilo, ${p.nombre}. No estabas anotado para el ${p.evento}, no pasa nada.`,
-    (p) => `No te tenía anotado para el ${p.evento}, ${p.nombre}. Si vas, escríbeme "voy" y te anoto.`,
-    (p) => `${p.nombre}, no estabas en la lista del ${p.evento}. Avísame si quieres que te anote.`,
+    (p) => `No estabas en la lista del ${p.evento}, ${p.nombre}. Si luego te animas, solo escribe "voy".`,
+    (p) => `No te tenía anotado para el ${p.evento}, ${p.nombre}. Si decides ir, avísame con "voy".`,
+    (p) => `${p.nombre}, no aparecías confirmado para el ${p.evento}. Cuando gustes me pones "voy".`,
+  ],
+  noSe: [
+    (p) => `Anotado, ${p.nombre}, te pongo en duda ("no sé") para el ${p.evento}. Cuando sepas, solo escríbeme "voy" o "no voy".`,
+    (p) => `Sin problema, ${p.nombre}, quedas en "no sé" para el ${p.evento}. Me avisas cuando confirmes.`,
+    (p) => `Listo, ${p.nombre}, te dejé en los que todavía no saben para el ${p.evento}. Cuando decidas, escribe "voy" o "no voy".`,
+  ],
+  noSeYa: [
+    (p) => `Ya te tenía en "no sé" para el ${p.evento}, ${p.nombre}. Cuando confirmes me escribes "voy" o "no voy".`,
+    (p) => `Seguimos igual, ${p.nombre}, ya apareces en duda para el ${p.evento}.`,
+    (p) => `Listo, ${p.nombre}, ya estabas anotado en "no sé" para el ${p.evento}.`,
   ],
   listaVacia: [
-    (p) => `Para el ${p.evento} todavía nadie confirma. Si vas, escríbeme "voy" y te anoto.`,
-    (p) => `Nadie ha confirmado para el ${p.evento} todavía. ¿Vas? Escríbeme "voy".`,
-    (p) => `Por ahora nadie va al ${p.evento}. Si te animas, escríbeme "voy".`,
+    (p) => `Todavía nadie ha respondido para el ${p.evento}. Pueden escribir "voy", "no voy" o "no sé".`,
+    (p) => `Aún no hay respuestas en la lista del ${p.evento}. Si quieres empezar, escribe "voy", "no voy" o "no sé".`,
+    (p) => `La lista del ${p.evento} sigue vacía por ahora. Confirmen con "voy", "no voy" o "no sé".`,
   ],
   listaLlena: [
-    (p) => `Claro, para el ${p.evento} van ${p.total}:\n${p.lineas}`,
-    (p) => `Van ${p.total} para el ${p.evento}:\n${p.lineas}`,
-    (p) => `Confirmados para el ${p.evento} (${p.total}):\n${p.lineas}`,
+    (p) => `Así va la lista para el ${p.evento} (${p.total} confirmados):\n${p.lineas}`,
+    (p) => `Para el ${p.evento} van ${p.total} confirmados:\n${p.lineas}`,
+    (p) => `Lista del ${p.evento} (${p.total} que van):\n${p.lineas}`,
   ],
   gracias: [
-    () => 'Perfecto, nos vemos en el entreno.',
-    () => 'Excelente, nos vemos en el entreno, ahí te veo.',
-    () => 'De nada, nos vemos en el entreno.',
-  ],
-  saludo: [
-    () => 'Buenas tardes, ¿cómo están? Espero se encuentren bien.',
-    () => 'Hola, buenas tardes. ¿Qué tal?',
-    () => 'Buenas tardes a todas, espero se encuentren bien.',
+    () => 'Con gusto. Aquí sigue el bot de WhatsApp por si necesitas algo más.',
+    () => 'De nada, para eso estoy. Cualquier duda me escribes.',
+    () => 'Para servirte. Cuando necesites otro dato, solo dime.',
   ],
   avisoEntreno: [
-    (p) => `Buenas tardes, espero se encuentren bien.\n\nHoy entrenamos: ${p.evento} (${p.hora}).\n\n${p.confirmados}\n\nSi van, confírmenme con "voy". Para ver quiénes van, escriban "lista".`,
-    (p) => `Hola, buenas tardes.\n\nHoy entrenamos: ${p.evento} (${p.hora}).\n\n${p.confirmados}\n\n¿Van? Confírmenme con "voy". "lista" para ver quiénes van.`,
-    (p) => `Buenas tardes a todas, espero se encuentren bien.\n\nHoy entrenamos: ${p.evento} (${p.hora}).\n\n${p.confirmados}\n\nMe avisan con "voy" si van. "lista" para ver quiénes van.`,
+    (p) => `Hola, les escribe el bot de WhatsApp con el recordatorio de hoy.\n\nEntrenamiento: ${p.evento} (${p.hora}).${p.grupoTxt ? `\n${p.grupoTxt}` : ''}\n\n${p.confirmados}\n\nConfirmen escribiendo "voy", "no voy" o "no sé". Para ver quiénes van, escriban "lista".`,
+    (p) => `Hola, paso a recordarles el entreno de hoy.\n\nEvento: ${p.evento} (${p.hora}).${p.grupoTxt ? `\n${p.grupoTxt}` : ''}\n\n${p.confirmados}\n\nMe pueden responder con "voy", "no voy" o "no sé", y con "lista" ven cómo vamos.`,
+    (p) => `Hola equipo, recordatorio del bot de WhatsApp: hoy toca ${p.evento} (${p.hora}).${p.grupoTxt ? `\n${p.grupoTxt}` : ''}\n\n${p.confirmados}\n\nEscriban "voy", "no voy" o "no sé" para pasar lista.`,
   ],
   avisoJuego: [
-    (p) => `Buenas tardes, espero se encuentren bien.\n\nMañana es el ${p.evento}.\n\n${p.confirmados}\n\nSi van, confírmenme con "voy". Para ver quiénes van, escriban "lista".`,
-    (p) => `Hola, buenas tardes.\n\nMañana es el ${p.evento}.\n\n${p.confirmados}\n\n¿Van? Confírmenme con "voy". "lista" para ver quiénes van.`,
-    (p) => `Buenas tardes a todas, espero se encuentren bien.\n\nMañana es el ${p.evento}.\n\n${p.confirmados}\n\nMe avisan con "voy" si van. "lista" para ver quiénes van.`,
+    (p) => `Hola, recordatorio del bot de WhatsApp para mañana.\n\nToca: ${p.evento}.\n\n${p.confirmados}\n\nConfirmen con "voy", "no voy" o "no sé", o escriban "lista" para ver cómo va.`,
+    (p) => `Hola, paso a recordarles que mañana es el ${p.evento}.\n\n${p.confirmados}\n\nPueden confirmar con "voy", "no voy" o "no sé".`,
+    (p) => `Hola equipo, mañana tenemos ${p.evento}.\n\n${p.confirmados}\n\nAnoten su asistencia con "voy", "no voy" o "no sé".`,
   ],
-  // Ronda 9 — !cierre: la lista final del evento, con el conteo.
   cierre: [
-    (p) => `Perfecto, para el ${p.evento} van ${p.total}:\n${p.lineas}`,
-    (p) => `Excelente, así quedó la lista del ${p.evento} (${p.total}):\n${p.lineas}`,
-    (p) => `Listo, para el ${p.evento} van ${p.total} confirmados:\n${p.lineas}`,
+    (p) => `Así quedó la lista final del ${p.evento} (${p.total} confirmados):\n${p.lineas}`,
+    (p) => `Lista cerrada para el ${p.evento} (${p.total} confirmados):\n${p.lineas}`,
+    (p) => `Cierre de asistencia del ${p.evento} — van ${p.total}:\n${p.lineas}`,
   ],
-  // Ronda 9 — el evento se canceló: "voy" ya no anota.
   eventoCancelado: [
-    (p) => `Tranquilo, ${p.nombre}. El ${p.evento} se canceló, no pasa nada. Nos vemos en el siguiente.`,
-    (p) => `Perfecto, ${p.nombre}. El ${p.evento} se canceló, gracias por avisar. Nos vemos en el siguiente.`,
-    (p) => `${p.nombre}, el ${p.evento} ya no va, se canceló. Nos vemos en el siguiente.`,
+    (p) => `Hola ${p.nombre}, el coach canceló el ${p.evento}, así que hoy no se toma lista.`,
+    (p) => `Aviso rápido, ${p.nombre}: el ${p.evento} se canceló, no hace falta confirmar.`,
+    (p) => `${p.nombre}, el ${p.evento} quedó cancelado por el coach, nos vemos en el siguiente.`,
   ],
-  // Ronda 9 — recordatorio de mensualidad ($500): día 1 y día 15.
   avisoMensualidad: [
-    (p) => `Buenas tardes, espero se encuentren bien.\n\nLes recuerdo que la mensualidad de ${p.mes} es de $500. Con gusto me la pueden pasar en el entreno.\n\nGracias.`,
-    (p) => `Hola, buenas tardes.\n\nLes recuerdo la mensualidad de ${p.mes}: $500. Me la pueden pasar en el entreno, con gusto.\n\nGracias.`,
-    (p) => `Buenas tardes a todas, espero se encuentren bien.\n\nLa mensualidad de ${p.mes} es de $500. Quien pueda, me la pasa en el entreno.\n\nGracias.`,
+    (p) => `Hola, recordatorio amable del bot de WhatsApp.\n\nLa mensualidad de ${p.mes} es de $500 y se entrega directo al coach en el entreno.`,
+    (p) => `Hola equipo, les recuerdo la mensualidad de ${p.mes}: es de $500 y pueden entregarla al coach en el entrenamiento.`,
+    (p) => `Hola, paso a recordarles que la mensualidad de ${p.mes} ($500) ya se puede entregar al coach en el entreno.`,
   ],
   avisoMensualidad15: [
-    (p) => `Buenas tardes, espero se encuentren bien.\n\nLes recuerdo con cariño que todavía falta la mensualidad de ${p.mes} ($500) para algunos. Cuando puedan, me la pasan en el entreno.\n\nGracias.`,
-    (p) => `Hola, buenas tardes.\n\nUn recordatorio suave: la mensualidad de ${p.mes} es de $500 y todavía faltan algunos. Me la pueden pasar en el entreno, con gusto.\n\nGracias.`,
-    (p) => `Buenas tardes a todas, espero se encuentren bien.\n\nLes recuerdo que la mensualidad de ${p.mes} ($500) sigue pendiente para algunos. Cuando puedan, me la pasan en el entreno.\n\nGracias.`,
+    (p) => `Hola, un recordatorio amable de medio mes.\n\nPara quienes aún falten con la mensualidad de ${p.mes} ($500), pueden entregarla al coach en el entreno.`,
+    (p) => `Hola equipo, paso a recordarles la mensualidad de ${p.mes} ($500) por si todavía falta alguien por cubrirla en el entreno.`,
+    (p) => `Hola, recordatorio rápido del bot de WhatsApp: la mensualidad de ${p.mes} ($500) sigue abierta con el coach en el entrenamiento.`,
+  ],
+  // FAQ con variantes rotativas en tono amigable de bot.
+  faqHorario: [
+    () => 'Con gusto, estos son los horarios:\nEntrenamientos: lunes a viernes, 3:30 a 5:30 pm.\nJuegos: los domingos.',
+    () => 'Los horarios del equipo son:\n• Entrenamientos: lunes a viernes de 3:30 a 5:30 pm.\n• Partidos: domingos.',
+    () => 'Aquí tienes el horario:\nEntrenamos de lunes a viernes de 3:30 a 5:30 pm y jugamos los domingos.',
+  ],
+  faqCostos: [
+    () => 'Con gusto, estos son los costos:\nMensualidad: $500\nSemana: $150\nPor clase: $70',
+    () => 'Te comparto las tarifas del equipo:\n• Mensualidad: $500\n• Semana: $150\n• Por clase: $70',
+    () => 'Los costos actuales son: mensualidad $500, semana $150 y por clase $70.',
+  ],
+  faqUbicacion: [
+    () => 'La cancha está en Berriozabal Manzana 001, Los Héroes Coacalco, 55712 San Francisco Coacalco, Méx.',
+    () => 'Con gusto, la dirección de entrenamiento es: Berriozabal Manzana 001, Los Héroes Coacalco, 55712 San Francisco Coacalco, Méx.',
+    () => 'Entrenamos en Berriozabal Manzana 001, Los Héroes Coacalco, 55712 San Francisco Coacalco, Méx.',
+  ],
+  faqLlevar: [
+    () => 'Para entrenar solo necesitas llevar hidratación, ropa deportiva y balón de basketball.',
+    () => 'Con gusto: hay que llevar hidratación, ropa deportiva y balón de basketball.',
+    () => 'Lo que se requiere para el entreno es hidratación, ropa deportiva y balón de basketball.',
+  ],
+  faqJuegos: [
+    () => 'Los juegos son los domingos, y los entrenamientos de lunes a viernes de 3:30 a 5:30 pm.',
+    () => 'El calendario regular es: partidos los domingos y entrenamientos de lunes a viernes de 3:30 a 5:30 pm.',
+    () => 'Los partidos se juegan los domingos; los entrenamientos son de lunes a viernes, 3:30 a 5:30 pm.',
+  ],
+  faqCoach: [
+    () => 'El coach es Stephen Mercado. Puedes escribirle directo aquí en el grupo.',
+    () => 'El entrenador del equipo es el coach Stephen Mercado; si necesitas algo directo, puedes escribirle en el grupo.',
+    () => 'Con gusto: el coach es Stephen Mercado y lo encuentras aquí en el grupo.',
+  ],
+  faqInscripcion: [
+    () => 'Con gusto: la inscripción es de $100 anuales y el primer entrenamiento es de cortesía, gratis.\nMensualidad: $500\nSemana: $150\nPor clase: $70',
+    () => 'Para entrar al equipo la inscripción anual es de $100 y la primera clase es gratis de cortesía.\nCostos: mensualidad $500, semana $150, por clase $70.',
+    () => 'Te paso los datos de inscripción: $100 anuales y el primer entreno es gratis.\nTarifas: mensualidad $500 | semana $150 | por clase $70.',
   ],
 }
 
@@ -117,10 +205,6 @@ function guardar(archivo, estado) {
   fs.renameSync(tmp, archivo)
 }
 
-// Devuelve la siguiente variante de un tipo para un chat, y guarda cuál
-// se usó, así la próxima vez toca otra. La clave es chat + tipo: cada
-// chat rota por su cuenta. Si el archivo no existe, empieza en la
-// primera variante.
 function rotar(tipo, params = {}, clave = 'general', archivo = ARCHIVO) {
   const lista = VARIANTES[tipo]
   if (!lista || lista.length === 0) return ''
@@ -133,7 +217,6 @@ function rotar(tipo, params = {}, clave = 'general', archivo = ARCHIVO) {
   return lista[siguiente](params)
 }
 
-// Cuántas variantes tiene un tipo (para las pruebas).
 function cuantas(tipo) {
   return (VARIANTES[tipo] || []).length
 }

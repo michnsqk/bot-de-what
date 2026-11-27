@@ -39,9 +39,9 @@ function normalizar(texto) {
   return limpio
 }
 
-const HORARIO = 'Claro, con gusto:\nEntrenamientos: lunes a viernes, 3:30 a 5:30 pm.\nJuegos: los domingos.'
+const HORARIO = 'Con gusto, estos son los horarios:\nEntrenamientos: lunes a viernes, 3:30 a 5:30 pm.\nJuegos: los domingos.'
 
-const COSTOS = 'Claro, con gusto:\nMensualidad: $500\nSemana: $150\nPor clase: $70'
+const COSTOS = 'Con gusto, estos son los costos:\nMensualidad: $500\nSemana: $150\nPor clase: $70'
 
 // Categorías por edad — Ronda 6 (16/11, datos del coach Stephen Mercado).
 // Rangos dados por el coach. "Chupón" es la categoría de 4 a 7 años
@@ -72,7 +72,7 @@ const LISTA_CATEGORIAS = '*Categorías por edad:*\n'
   + '• Sub-22: 22 años\n'
   + '• Categoría Libre: 23 años en adelante'
 
-const INSCRIPCION = 'Claro, la inscripción es de $100 anuales y el primer entrenamiento es de cortesía, gratis.\n' + COSTOS
+const INSCRIPCION = 'Con gusto: la inscripción es de $100 anuales y el primer entrenamiento es de cortesía, gratis.\n' + COSTOS
 
 // ¿En qué categoría cae esta edad? Devuelve { nombre, rango } o null si
 // es menor de 4 años (el equipo recibe desde los 4).
@@ -87,44 +87,26 @@ function categoriaParaEdad(edad) {
   return null
 }
 
-const MENU = 'Buenas tardes, espero se encuentren bien.\n'
+const MENU = 'Hola, soy un bot de WhatsApp del equipo de básquetbol y con gusto te ayudo con esto:\n'
   + '\n'
-  + 'Pregúntame por:\n'
+  + 'Consultas de información:\n'
+  + '• quién entrena — qué grupo entrena hoy (Grupo 1, 2 o 3)\n'
   + '• horario — entrenamientos y juegos\n'
   + '• costos — mensualidad, semana y por clase\n'
   + '• juegos — partidos del domingo\n'
-  + '• ubicación — dónde entrenamos\n'
+  + '• ubicación — dirección de la cancha\n'
   + '• entrar al equipo — inscripción $100 anuales, primer entreno gratis\n'
   + '• qué llevar — hidratación, ropa deportiva y balón\n'
   + '• categorías — Chupón, Benjamín, Infantil, U-13 a Sub-22 y Libre\n'
   + '\n'
-  + 'Para asistencia:\n'
-  + '• voy — confirmar asistencia al próximo evento\n'
-  + '• no voy — quitarme de la lista\n'
-  + '• lista — ver quiénes van al próximo evento\n'
+  + 'Para pasar lista:\n'
+  + '• voy — confirmar que vas al próximo evento\n'
+  + '• no voy — avisar que no puedes ir\n'
+  + '• no sé — quedar en duda por ahora\n'
+  + '• lista — ver quiénes van, no van o no saben\n'
   + '• próximo — cuándo es el próximo entreno o juego\n'
   + '• coach — quién es el coach'
 
-// Cada regla: si el mensaje contiene alguna de sus claves, el bot
-// responde con ese texto. Si ninguna regla coincide, el bot no contesta
-// (para no spamear el grupo).
-//
-// EL ORDEN IMPORTA: lo específico va primero y lo general al final.
-// - Ubicación va antes que horario: "¿dónde entrenan?" debe responder
-//   lo de la ubicación, no el horario (la palabra "entrenan" está en ambas).
-// - "Qué llevar" va antes que horario: "qué llevo al entrenamiento"
-//   pregunta qué llevar, no a qué hora es.
-// - Categorías va antes que inscripción: "¿qué categoría le toca a mi
-//   hijo de 10 años para entrar?" debe responder las categorías, no la
-//   inscripción.
-// - Inscripción va antes que el menú: "gracias, ¿cómo me inscribo?"
-//   debe responder lo de inscribirse.
-// - Menú va AL FINAL: "Hola, ¿cuánto cuesta?" responde costos, no el menú.
-//   "Hola" solo sí responde el menú.
-// - "Gracias" NO es una regla: se atiende aparte en index.js con las
-//   variantes de tono.js, para que no sea siempre el mismo "De nada".
-//   Tiene que ser SOLO las gracias: "gracias, ¿cuánto cuesta?" es una
-//   pregunta de costos, no un agradecimiento.
 const GRACIAS = ['gracias', 'muchas gracias', 'muchisimas gracias', 'mil gracias', 'gracias coach', 'gracias bot']
 
 function esGracias(texto) {
@@ -133,13 +115,13 @@ function esGracias(texto) {
   return GRACIAS.includes(limpio)
 }
 const reglas = [
-  { claves: ['donde', 'ubicacion', 'hubicacion', 'lugar', 'cancha', 'direccion'], respuesta: 'Claro, entrenamos en Berriozabal Manzana 001, Los Héroes Coacalco, 55712 San Francisco Coacalco, Méx.' },
-  { claves: ['llevar', 'llevo'], respuesta: 'Claro. Hidratación, ropa deportiva y balón de basketball.' },
+  { claves: ['donde', 'ubicacion', 'hubicacion', 'lugar', 'cancha', 'direccion'], respuesta: 'La cancha está en Berriozabal Manzana 001, Los Héroes Coacalco, 55712 San Francisco Coacalco, Méx.' },
+  { claves: ['llevar', 'llevo'], respuesta: 'Para entrenar solo necesitas llevar hidratación, ropa deportiva y balón de basketball.' },
   { claves: ['categoria', 'chupon', 'benjamin', 'infantil', 'u-13', 'u-15', 'u-17', 'u-19', 'u13', 'u15', 'u17', 'u19', 'sub-21', 'sub-22', 'sub 21', 'sub 22', 'libre'], respuesta: LISTA_CATEGORIAS },
   { claves: ['horario', 'orario', 'entrenamiento', 'entrenan', 'cuando'], respuesta: HORARIO },
   { claves: ['costo', 'precio', 'cuanto', 'mensualidad', 'semana', 'clase', 'pagar', 'pago', 'cuesta'], respuesta: COSTOS },
-  { claves: ['juego', 'partido', 'domingo'], respuesta: 'Claro, los juegos son los domingos. Entrenamientos de lunes a viernes, 3:30 a 5:30 pm.' },
-  { claves: ['coach', 'entrenador', 'profe'], respuesta: 'El coach es Stephen Mercado, escríbele directo en el grupo y con gusto te contesta.' },
+  { claves: ['juego', 'partido', 'domingo'], respuesta: 'Los juegos son los domingos, y los entrenamientos de lunes a viernes, 3:30 a 5:30 pm.' },
+  { claves: ['coach', 'entrenador', 'profe'], respuesta: 'El coach es Stephen Mercado. Puedes escribirle directo aquí en el grupo.' },
   { claves: ['inscrib', 'entrar al equipo', 'quiero entrar', 'me quiero unir', 'quiero unirme', 'como entro'], respuesta: INSCRIPCION },
   { claves: ['menu', 'ayuda', 'info', 'hola', 'bot'], respuesta: MENU },
 ]

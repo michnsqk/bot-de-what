@@ -1,12 +1,24 @@
 # Bot de WhatsApp — Equipo de básquetbol
 
-Bot con Baileys v7 (librería no oficial, por QR). Responde en el grupo del
-equipo a preguntas de horarios y costos, y atiende la asistencia. No
-contesta cuando no sabe la respuesta, para no spamear. Por el momento
-solo contesta en el grupo (Ronda 8, 25 nov 2026): en privado no
-responde. Los avisos programados solo salen en el grupo, nunca en
-privado. Habla como el coach Stephen Mercado: corto y al grano, con
-"Perfecto" y "Excelente", sin emojis.
+Bot con Baileys v7 (librería no oficial, por QR). **Inicia apagado por defecto** y no contesta hasta que el coach lo active con `!on` (o `!activar`). Se presenta honestamente como el bot de WhatsApp del equipo, con un tono amable y natural (sin sonar seco ni cortante), rotando 3 variantes para no repetir siempre lo mismo.
+
+## Guía rápida para el coach
+
+- **Encender / apagar:** `!on` (activa y presenta en qué ayuda) | `!off` (apaga todo)
+- **Modo solo lista:** `!sololista` (únicamente pasa lista de `voy`, `no voy`, `no sé` y dice qué grupo entrena) | `!normal` (modo completo)
+- **3 grupos de entrenamiento (solo entrena uno):**
+  - `!1`, `!2` o `!3` — activa qué grupo entrena hoy y anuncia quién entrena
+  - `!1 Juan, Ana` / `!1 + Luis` / `!1 - Ana` — administra los jugadores del Grupo 1 (igual con `!2` y `!3`)
+  - `!1 no entrena, solo juega los domingos` — guarda una nota especial para ese grupo
+  - `!ver` — muestra los 3 grupos y cuál está activo
+- **Chat del coach sin usar `!`:** escribe `!panel` una sola vez en tu chat privado (o en un grupo solo para ti) y a partir de ahí escribe normal:
+  - `"grupo 1 no entrena, solo juega los domingos"`
+  - `"hoy entrena el grupo 2"`
+  - `"avisar: el domingo llevar uniforme blanco"` (lo guarda y lo publica directo al grupo del equipo)
+  - `"como vamos"` (resumen rápido de hoy: estado, grupo activo, lista y notas)
+  - `"solo lista"` / `"modo normal"` / `"activar"` / `"apagar"`
+- **Resumen y lista:** `!hoy` (resumen ejecutivo del día) | `!lista` (muestra **Van**, **No van** y **No saben**) | `!faltan`
+
 
 ## Qué responde
 

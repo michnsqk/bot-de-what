@@ -84,15 +84,15 @@ function temporada(archivo = ARCHIVO) {
 function mensajeResultado(registro) {
   const rivalTxt = registro.rival ? ` vs ${registro.rival}` : ''
   const marcador = `${registro.nosotros}-${registro.ellos}`
-  if (registro.resultado === 'ganado') return `Perfecto, ganamos ${marcador}${rivalTxt}. Excelente, a seguir así.`
-  if (registro.resultado === 'perdido') return `Perdimos ${marcador}${rivalTxt}. El marcador no nos favoreció, nos faltó tiempo, nada más.`
-  return `Empatamos ${marcador}${rivalTxt}. Nos vemos en el siguiente.`
+  if (registro.resultado === 'ganado') return `Listo, quedó anotada la victoria ${marcador}${rivalTxt}.`
+  if (registro.resultado === 'perdido') return `Listo, quedó anotada la derrota ${marcador}${rivalTxt}.`
+  return `Listo, quedó anotado el empate ${marcador}${rivalTxt}.`
 }
 
 function mensajeTemporada(archivo = ARCHIVO) {
   const t = temporada(archivo)
-  if (t.total === 0) return 'Todavía no hay marcadores registrados, coach. Mándame el resultado así: "!marcador ganamos 45-38 vs StarsB".'
-  return `Perfecto, coach. En la temporada llevamos ${t.ganados} ganados, ${t.perdidos} perdidos y ${t.empatados} empatados.`
+  if (t.total === 0) return 'Todavía no hay marcadores guardados, coach. Puedes agregar uno con: !marcador ganamos 45-38 vs StarsB'
+  return `Así va la temporada: ${t.ganados} ganados, ${t.perdidos} perdidos y ${t.empatados} empatados.`
 }
 
 module.exports = { parsearMarcador, cargar, guardar, registrar, temporada, mensajeResultado, mensajeTemporada }

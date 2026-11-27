@@ -19,19 +19,13 @@ const ARCHIVO = process.env.SALUDADOS_ARCHIVO || path.join(__dirname, 'data', 's
 // su mensaje no tiene respuesta) y se le pide el nombre y la edad del
 // jugador para decirle su categoría. Queda marcado como "esperando
 // datos" hasta que responda con nombre y edad (ver categorias.js).
-const BIENVENIDA = 'Hola, buenas tardes, espero se encuentren bien.\n'
+const BIENVENIDA = 'Hola. Soy un bot de WhatsApp de Hechiceros Coacalco.\n'
   + '\n'
-  + 'Soy el bot de Hechiceros Coacalco. Con gusto te digo la categoría del jugador, solo pásame su nombre y edad.'
+  + 'En esto puedo ayudarte: para indicarte la categoría del jugador, envíame su nombre y edad.'
 
-// Qué se le contesta en el grupo a quien saluda por primera vez: el
-// saludo completo con nombre y edad va en privado (en un grupo de 30 no
-// se pide el nombre y la edad de un menor), así que se le invita a
-// escribir en privado. Solo una vez por persona. En modo solo-grupo
-// (Ronda 8) no se usa: el privado no contesta, así que el bot saluda
-// corto en el grupo en vez de invitar al privado.
-const FUNNEL_GRUPO = 'Hola, buenas tardes, espero se encuentren bien.\n'
+const FUNNEL_GRUPO = 'Hola. Soy un bot de WhatsApp de Hechiceros Coacalco.\n'
   + '\n'
-  + 'Para inscribir a un jugador, escríbenos en privado a este número con su nombre y edad, y te decimos su categoría y horarios.'
+  + 'Para consultar categoría e inscripción de un jugador, envía un mensaje privado a este número con su nombre y edad.'
 
 const ARCHIVO_ESPERANDO = process.env.ESPERANDO_DATOS_ARCHIVO || path.join(__dirname, 'data', 'esperando-datos.json')
 

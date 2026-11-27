@@ -27,6 +27,7 @@ const tono = require('./tono')
 const estado = require('./estado')
 const cambios = require('./cambios')
 const pagos = require('./pagos')
+const gruposEntreno = require('./grupos-entreno')
 
 const ARCHIVO_GRUPOS = process.env.GRUPOS_ARCHIVO || path.join(__dirname, 'data', 'grupos.json')
 
@@ -73,21 +74,21 @@ function gruposDestino(config, archivo = ARCHIVO_GRUPOS, grupoElegidoId = null) 
 // Cuántos van confirmados y quiénes, para los avisos y para !info.
 // Máximo 15 nombres: si son más, se dice cuántos faltan ("y N más").
 function textoConfirmados(total, nombres = []) {
-  if (total === 0) return 'Van 0 confirmados hasta ahora.'
+  if (total === 0) return 'Confirmados hasta ahora: 0.'
   const visibles = nombres.slice(0, 15)
-  let texto = `Van ${total} confirmados: ${visibles.join(', ')}`
+  let texto = `Confirmados (${total}): ${visibles.join(', ')}`
   if (nombres.length > 15) texto += ` y ${nombres.length - 15} más`
   return texto + '.'
 }
 
-// Ronda 8: el saludo del aviso rota (tono del coach) para que no sea
-// siempre el mismo texto. chatId es el grupo: cada grupo rota por su
-// cuenta. archivoVariantes es opcional (solo para las pruebas).
-function mensajeRecordatorioEntreno(evento, total, nombres = [], chatId, archivoVariantes) {
+// Ronda 8/10: el aviso rota en tono de robot y, si hay grupo de entreno
+// activo (1, 2 o 3), anuncia qué grupo entrena.
+function mensajeRecordatorioEntreno(evento, total, nombres = [], chatId, archivoVariantes, archivoGruposEntreno) {
   return tono.rotar('avisoEntreno', {
     evento: evento.nombre,
     hora: evento.hora,
     confirmados: textoConfirmados(total, nombres),
+    grupoTxt: gruposEntreno.resumenCortoActivo(archivoGruposEntreno),
   }, chatId || 'general', archivoVariantes)
 }
 
@@ -100,11 +101,11 @@ function mensajeRecordatorioJuego(evento, total, nombres = [], chatId, archivoVa
 
 // Mensaje del recordatorio del próximo evento (el que toque: entreno o
 // juego). Lo usa el comando "!recordatorio" del coach.
-function mensajeRecordatorioProximo(ahora = new Date(), archivo, chatId, archivoVariantes) {
+function mensajeRecordatorioProximo(ahora = new Date(), archivo, chatId, archivoVariantes, archivoGruposEntreno) {
   const { evento, total, nombres } = asistencia.lista(ahora, archivo)
   return evento.tipo === 'juego'
     ? mensajeRecordatorioJuego(evento, total, nombres, chatId, archivoVariantes)
-    : mensajeRecordatorioEntreno(evento, total, nombres, chatId, archivoVariantes)
+    : mensajeRecordatorioEntreno(evento, total, nombres, chatId, archivoVariantes, archivoGruposEntreno)
 }
 
 // Ronda 9 — recordatorio de mensualidad. Día 1: siempre. Día 15: solo

@@ -397,10 +397,10 @@ function mensajeRecordatorioPartido(juego, aviso, total, nombres = [], chatId, a
   const en = new Date(aviso.enISO)
   const pe = partesMexico(en)
   const mismoDia = pe.y === p.y && pe.m === p.m && pe.d === p.d
-  const cuando = mismoDia ? 'Hoy jugamos' : 'Mañana jugamos'
+  const cuando = mismoDia ? 'Hoy hay partido' : 'Mañana hay partido'
   const falta = aviso.tipo === '12h' ? '' : aviso.tipo === '2h' ? ' — faltan 2 horas' : ' — faltan 30 minutos'
-  const saludo = tono.rotar('saludo', {}, chatId || 'general', archivoVariantes)
-  return `${saludo}\n\n${cuando}${falta}\n\nEl juego es ${etiquetaFecha(fecha)} a las ${horaTxt}${rivalTxt}.\n\n${avisos.textoConfirmados(total, nombres)}\n\nSi van, confírmenme con "voy". "lista" para ver quiénes van.`
+  const saludo = tono.rotar('saludoConocido', {}, chatId || 'general', archivoVariantes)
+  return `${saludo}\n\n${cuando}${falta}\n\nPartido programado: ${etiquetaFecha(fecha)} a las ${horaTxt}${rivalTxt}.\n\n${avisos.textoConfirmados(total, nombres)}\n\nPara confirmar asistencia escribe "voy". Para ver la lista escribe "lista".`
 }
 
 // Lo que el bot le contesta al coach cuando entendió el anuncio, para
@@ -426,7 +426,7 @@ function mensajeConfirmacionJuegos(juegos) {
       const dia = new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', weekday: 'long' }).format(new Date(Date.UTC(pe.y, pe.m - 1, pe.d)))
       return `• ${TEXTO_AVISO[a.tipo]}: ${dia} ${formatearHora(pe.hora, pe.minuto)}`
     })
-    return `Perfecto, coach. Ya quedó el juego el ${etiquetaFecha(fecha)} a las ${horaTxt}${rivalTxt}.\n\nLes avisaré:\n${lineas.join('\n')}`
+    return `Partido registrado por el bot: ${etiquetaFecha(fecha)} a las ${horaTxt}${rivalTxt}.\n\nRecordatorios programados:\n${lineas.join('\n')}`
   }
   const fecha = new Date(juegos[0].fechaISO)
   const listaJuegos = juegos.map((j) => {
@@ -444,7 +444,7 @@ function mensajeConfirmacionJuegos(juegos) {
     }).join('\n')
     return `${titulo}:\n${lineas}`
   }).join('\n\n')
-  return `Perfecto, coach. Ya quedaron los juegos del ${etiquetaFecha(fecha)}:\n\n${listaJuegos}\n\nLes avisaré:\n${bloques}`
+  return `Partidos registrados por el bot para el ${etiquetaFecha(fecha)}:\n\n${listaJuegos}\n\nRecordatorios programados:\n${bloques}`
 }
 
 // El evento de asistencia de UN juego concreto (doble jornada): su
